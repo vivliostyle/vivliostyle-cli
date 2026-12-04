@@ -1,5 +1,11 @@
 # @vivliostyle/cli
 
+## 11.6.1
+
+### Patch Changes
+
+- Update Vivliostyle.js to 2.47.1 with fixes for cross-reference layout, table breaks, footnotes, and page floats. ([#983](https://github.com/vivliostyle/vivliostyle-cli/pull/983))
+
 ## 11.6.0
 
 ### Minor Changes
