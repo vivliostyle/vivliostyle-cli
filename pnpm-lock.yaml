@@ -206,8 +206,8 @@ importers:
         specifier: 3.0.1
         version: 3.0.1
       mupdf:
-        specifier: npm:@u1f992/mupdf@1.29.0-alpha.0
-        version: '@u1f992/mupdf@1.29.0-alpha.0'
+        specifier: npm:@u1f992/mupdf@1.29.0-alpha.1
+        version: '@u1f992/mupdf@1.29.0-alpha.1'
       node-stream-zip:
         specifier: 1.15.0
         version: 1.15.0
@@ -3248,8 +3248,8 @@ packages:
     engines: {node: '>=16.20.0'}
     hasBin: true
 
-  '@u1f992/mupdf@1.29.0-alpha.0':
-    resolution: {integrity: sha512-y4Y2lap1ibghlNb4EJPJBYVSMjN4quJhyIsarwIaRWs0g7cH1AwyND8qe+jxq8GKTIsC6bf8ROpxAsVo5VJOxg==}
+  '@u1f992/mupdf@1.29.0-alpha.1':
+    resolution: {integrity: sha512-gmyTKZpjVInENACkRXWoQWF2oATvBYHjOTo4fMRLSWZj9aZGweKq3CkNAOFYUQRZ9MAvMgKiuA8usyk8L53/OA==}
 
   '@ungap/structured-clone@1.2.0':
     resolution: {integrity: sha512-zuVdFrMJiuCDQUMCzQaD6KL28MjnqqN8XnAqiEq9PNm/hCPTSGfrXCOfwj1ow4LFb/tNymJPwsNbVePc1xFqrQ==}
@@ -9897,7 +9897,7 @@ snapshots:
       '@typescript/native-preview-win32-arm64': 7.0.0-dev.20260622.1
       '@typescript/native-preview-win32-x64': 7.0.0-dev.20260622.1
 
-  '@u1f992/mupdf@1.29.0-alpha.0': {}
+  '@u1f992/mupdf@1.29.0-alpha.1': {}
 
   '@ungap/structured-clone@1.2.0': {}
 
