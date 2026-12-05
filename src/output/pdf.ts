@@ -125,11 +125,23 @@ export async function buildPDF({
     Logger.logUpdateProgress(renderBuildingText());
   }
 
+  let startTime: number;
+  const getRemainingTime = () => {
+    const remainingTime = config.timeout - (Date.now() - startTime);
+    if (remainingTime <= 0) {
+      throw new Error('Typesetting process timed out');
+    }
+    return remainingTime;
+  };
+
   const { browser, page, closeBrowser } = await launchPreview({
     mode: 'build',
     url: viewerFullUrl,
     signal,
     config,
+    onBeforeBrowserOpen: () => {
+      startTime = Date.now();
+    },
     onBrowserOpen: () => {
       Logger.logUpdate('Building pages');
     },
@@ -211,7 +223,7 @@ export async function buildPDF({
         Logger.debug('Failed to set up pagination progress reporting', error);
       }
 
-      openedPage.setDefaultTimeout(config.timeout);
+      openedPage.setDefaultTimeout(getRemainingTime());
     },
   });
 
@@ -222,9 +234,6 @@ export async function buildPDF({
     operation: async () => {
       const browserVersion = await browser.version();
       Logger.debug(green('success'), `browserVersion=${browserVersion}`);
-
-      let remainTime = config.timeout;
-      const startTime = Date.now();
 
       await page.waitForNetworkIdle({ signal });
       await page.waitForFunction(() => !!window.coreViewer, { signal });
@@ -263,10 +272,7 @@ export async function buildPDF({
       const pageSizeData = await loadPageSizeData(page);
       const cmykMap = target.cmyk ? await loadCmykMap(page) : {};
 
-      remainTime -= Date.now() - startTime;
-      if (remainTime <= 0) {
-        throw new Error('Typesetting process timed out');
-      }
+      const remainTime = getRemainingTime();
       Logger.debug('Remaining timeout:', remainTime);
 
       Logger.logUpdate('Building PDF');
