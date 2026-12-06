@@ -616,3 +616,97 @@ describe('writable HOME fallback', () => {
     expect(launchedEnv().HOME).toBe('/__vivliostyle_nonexistent_home__');
   });
 });
+
+describe('macOS UI language flags', () => {
+  const originalPlatform = process.platform;
+  const setPlatform = (value: NodeJS.Platform) => {
+    Object.defineProperty(process, 'platform', {
+      value,
+      configurable: true,
+    });
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedLaunch.mockResolvedValue({
+      browserContexts: () => [
+        {
+          pages: () => [],
+          newPage: () => ({
+            setViewport: vi.fn<() => void>(),
+            on: vi.fn<() => void>(),
+            authenticate: vi.fn<() => void>(),
+            goto: vi.fn<() => void>(),
+          }),
+        },
+      ],
+      close: vi.fn<() => void>(),
+    });
+  });
+
+  afterEach(() => {
+    setPlatform(originalPlatform);
+  });
+
+  const launchedArgs = async (
+    mode: 'preview' | 'build',
+    type: 'chrome' | 'chromium' | 'firefox',
+  ) => {
+    await launchPreview({
+      mode,
+      url: 'https://example.com',
+      config: {
+        browser: { type, tag: 'stable', executablePath: process.execPath },
+        proxy: undefined,
+        sandbox: true,
+        ignoreHttpsErrors: false,
+        timeout: 1000,
+      },
+    });
+    return (mockedLaunch.mock.calls[0][0] as { args: string[] }).args;
+  };
+
+  // #987: the default fonts follow AppleLanguages, so build (headless) and
+  // preview must both get it to render with the same fonts.
+  it.each([
+    ['preview', 'chrome'],
+    ['build', 'chrome'],
+    ['preview', 'chromium'],
+    ['build', 'chromium'],
+  ] as const)(
+    'passes -AppleLanguages (en) on macOS in %s mode with %s',
+    async (mode, type) => {
+      setPlatform('darwin');
+      const args = await launchedArgs(mode, type);
+      const index = args.indexOf('-AppleLanguages');
+      expect(index).toBeGreaterThanOrEqual(0);
+      expect(args[index + 1]).toBe('(en)');
+    },
+  );
+
+  it.each(['preview', 'build'] as const)(
+    'omits -AppleLanguages for Firefox on macOS in %s mode',
+    async (mode) => {
+      setPlatform('darwin');
+      const args = await launchedArgs(mode, 'firefox');
+      expect(args).not.toContain('-AppleLanguages');
+      expect(args).not.toContain('(en)');
+    },
+  );
+
+  it.each([
+    ['linux', 'build'],
+    ['linux', 'preview'],
+    ['win32', 'build'],
+    ['win32', 'preview'],
+  ] as const)(
+    'omits -AppleLanguages on %s in %s mode',
+    async (platform, mode) => {
+      setPlatform(platform);
+      const args = await launchedArgs(mode, 'chrome');
+      expect(args).toContain('--lang=en');
+      expect(args).not.toContain('-AppleLanguages');
+      expect(args).not.toContain('(en)');
+    },
+  );
+});
