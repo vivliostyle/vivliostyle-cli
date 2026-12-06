@@ -199,7 +199,10 @@ async function launchBrowser({
     }
     // set Chromium language to English to avoid locale-dependent issues
     args.push('--lang=en');
-    if (!headless && process.platform === 'darwin') {
+    // #987: On macOS, the UI locale (which selects the default fonts) follows
+    // AppleLanguages, not --lang. New headless mode follows it too, so this is
+    // needed for both preview and build to render with the same default fonts.
+    if (process.platform === 'darwin') {
       args.push('-AppleLanguages', '(en)');
     }
     args.push('--no-startup-window');
