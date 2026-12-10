@@ -109,7 +109,7 @@ async function launchBrowser({
   noSandbox,
   disableDevShmUsage,
   ignoreHttpsErrors,
-  protocolTimeout,
+  timeout,
 }: {
   browserType: BrowserType;
   executablePath: string;
@@ -125,7 +125,7 @@ async function launchBrowser({
   noSandbox: boolean;
   disableDevShmUsage: boolean;
   ignoreHttpsErrors: boolean;
-  protocolTimeout: number;
+  timeout: number;
 }): Promise<{
   browser: Browser;
   browserContext: BrowserContext;
@@ -227,7 +227,8 @@ async function launchBrowser({
     headless,
     acceptInsecureCerts: ignoreHttpsErrors,
     waitForInitialPage: false,
-    protocolTimeout,
+    timeout,
+    protocolTimeout: timeout,
   } satisfies LaunchOptions;
   Logger.debug('launchOptions %O', launchOptions);
   // #416: set Chromium language to English to avoid locale-dependent issues
@@ -506,6 +507,7 @@ export async function launchPreview({
   mode,
   url,
   signal,
+  onBeforeBrowserOpen,
   onBrowserOpen,
   onPageOpen,
   config: {
@@ -519,6 +521,7 @@ export async function launchPreview({
   mode: 'preview' | 'build';
   url: string;
   signal?: AbortSignal;
+  onBeforeBrowserOpen?: () => void;
   onBrowserOpen?: (browser: Browser) => void | Promise<void>;
   onPageOpen?: (
     page: Page,
@@ -537,6 +540,7 @@ export async function launchPreview({
   const browserURL = mode === 'build' ? browserConfig.url : undefined;
   let session;
   if (browserURL) {
+    onBeforeBrowserOpen?.();
     session = await connectBrowser({
       browserURL,
       protocolTimeout: timeout,
@@ -545,6 +549,7 @@ export async function launchPreview({
   } else {
     const executablePath = await resolveExecutableBrowser(browserConfig);
     signal?.throwIfAborted();
+    onBeforeBrowserOpen?.();
     session = await launchBrowser({
       browserType: browserConfig.type,
       executablePath,
@@ -553,7 +558,7 @@ export async function launchPreview({
       noSandbox: !sandbox,
       disableDevShmUsage: isInContainer(),
       ignoreHttpsErrors,
-      protocolTimeout: timeout,
+      timeout,
     });
   }
   const { browser, browserContext, closeBrowser } = session;

@@ -286,6 +286,33 @@ describe('launchPreview', () => {
     });
   });
 
+  it('applies the configured timeout to browser startup and protocol calls', async () => {
+    mockedLaunch.mockRejectedValue(new Error('Browser launch stopped'));
+
+    await expect(
+      launchPreview({
+        mode: 'build',
+        url: 'https://example.com',
+        config: {
+          browser: {
+            type: 'chrome',
+            tag: 'stable',
+            executablePath: process.execPath,
+          },
+          proxy: undefined,
+          sandbox: false,
+          ignoreHttpsErrors: false,
+          timeout: 1000,
+        },
+      }),
+    ).rejects.toThrow('Browser launch stopped');
+
+    expect(mockedLaunch.mock.calls[0][0]).toMatchObject({
+      timeout: 1000,
+      protocolTimeout: 1000,
+    });
+  });
+
   it.each([
     {
       bypass: 'localhost,127.0.0.1',
@@ -521,6 +548,47 @@ describe('browser executable resolution', () => {
       );
     },
   );
+
+  it('calls onBeforeBrowserOpen once the executable is resolved and before the launch', async () => {
+    const steps: string[] = [];
+    mockedDetectBrowserPlatform.mockReturnValue('linux');
+    mockedResolveBuildId.mockResolvedValue('resolved-build-id');
+    mockedComputeExecutablePath.mockImplementation(() => {
+      steps.push('resolve executable');
+      return process.execPath;
+    });
+    mockedLaunch.mockImplementation(() => {
+      steps.push('launch');
+      return Promise.reject(new Error('Browser launch stopped'));
+    });
+
+    await expect(
+      launchPreview({
+        mode: 'build',
+        url: 'https://example.com',
+        onBeforeBrowserOpen: () => {
+          steps.push('onBeforeBrowserOpen');
+        },
+        config: {
+          browser: {
+            type: 'chrome',
+            tag: 'stable',
+            executablePath: undefined,
+          },
+          proxy: undefined,
+          sandbox: false,
+          ignoreHttpsErrors: false,
+          timeout: 1000,
+        },
+      }),
+    ).rejects.toThrow('Browser launch stopped');
+
+    expect(steps).toEqual([
+      'resolve executable',
+      'onBeforeBrowserOpen',
+      'launch',
+    ]);
+  });
 
   it('uses the system Chromium executable on Linux ARM64', async () => {
     mockedDetectBrowserPlatform.mockReturnValue('linux_arm');
