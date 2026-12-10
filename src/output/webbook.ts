@@ -3,7 +3,6 @@ import { pathToFileURL } from 'node:url';
 
 import { copy } from 'fs-extra/esm';
 import { lookup as mime } from 'mime-types';
-import parseSrcset from 'parse-srcset';
 import { glob } from 'tinyglobby';
 import upath from 'upath';
 
@@ -293,6 +292,51 @@ export function writePublicationManifest(
   return publication;
 }
 
+const isSrcsetSpace = (character: string) => /[\t\n\f\r ]/v.test(character);
+
+// Follow the HTML srcset URL splitting rules without validating descriptors.
+function parseSrcsetUrls(srcset: string): string[] {
+  const urls: string[] = [];
+  let position = 0;
+  while (true) {
+    while (
+      position < srcset.length &&
+      (isSrcsetSpace(srcset[position]) || srcset[position] === ',')
+    ) {
+      position++;
+    }
+    if (position >= srcset.length) {
+      return urls;
+    }
+
+    const start = position;
+    while (position < srcset.length && !isSrcsetSpace(srcset[position])) {
+      position++;
+    }
+    let end = position;
+    while (end > start && srcset[end - 1] === ',') {
+      end--;
+    }
+    urls.push(srcset.slice(start, end));
+    if (end < position) {
+      continue;
+    }
+
+    let inParens = false;
+    for (; position < srcset.length; position++) {
+      const character = srcset[position];
+      if (character === '(') {
+        inParens = true;
+      } else if (character === ')') {
+        inParens = false;
+      } else if (character === ',' && !inParens) {
+        position++;
+        break;
+      }
+    }
+  }
+}
+
 export async function retrieveWebbookEntry({
   viewerInput,
   outputDir,
@@ -351,10 +395,10 @@ export async function retrieveWebbookEntry({
     for (const element of document.querySelectorAll(
       'picture > source[srcset], img[srcset]',
     )) {
-      for (const candidate of parseSrcset(
+      for (const candidate of parseSrcsetUrls(
         element.getAttribute('srcset') ?? '',
       )) {
-        const url = URL.parse(candidate.url, document.baseURI);
+        const url = URL.parse(candidate, document.baseURI);
         if (!url) {
           continue;
         }

@@ -75,6 +75,37 @@ it('includes responsive image candidates from HTML in EPUB', async () => {
   }
 });
 
+it('includes srcset URLs with invalid descriptors in EPUB', async () => {
+  const image = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+  vol.fromJSON({
+    '/work/input/index.html': `
+      <!DOCTYPE html>
+      <html lang="en">
+      <head><title>Responsive images</title></head>
+      <body>
+        <img
+          srcset="assets/duplicate.svg 1x 2x, assets/parenthesized.svg invalid(1,2), assets/next.svg,,"
+          alt="Example image"
+        >
+      </body>
+      </html>
+    `,
+    '/work/input/assets/duplicate.svg': image,
+    '/work/input/assets/parenthesized.svg': image,
+    '/work/input/assets/next.svg': image,
+  });
+  await runCommand(['build', 'input/index.html', '-o', 'output.epub'], {
+    cwd: '/work',
+  });
+
+  const zip = new AdmZip(vol.readFileSync('/work/output.epub') as Buffer);
+  const manifest = zip.readFile('EPUB/content.opf')?.toString();
+  for (const file of ['duplicate.svg', 'parenthesized.svg', 'next.svg']) {
+    expect(zip.readFile(`EPUB/assets/${file}`)?.toString()).toBe(image);
+    expect(manifest).toContain(`href="assets/${file}"`);
+  }
+});
+
 it('generate EPUB from single HTML with pub manifest', async () => {
   const manifest: PublicationManifest = {
     '@context': ['https://schema.org', 'https://www.w3.org/ns/pub-context'],
