@@ -1,7 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { PDFDocument, PDFName, PDFNull } from 'pdf-lib';
+import {
+  type PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFNull,
+  type PDFRef,
+} from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -20,6 +26,51 @@ function visitImageXObject(
   if (node.kind === 'image-xobject') {
     visit(node);
   }
+}
+
+function describeNode(node: PdfVisitNode): string {
+  if (node.kind === 'content-stream') {
+    return `page ${node.pageIndex}: ${node.role} at depth ${node.formDepth}`;
+  }
+  if (node.kind === 'image-xobject') {
+    return `page ${node.pageIndex}: ${node.kind} ${node.key} (${node.resourceVisit})`;
+  }
+  return `page ${node.pageIndex}: ${node.kind} ${node.key}`;
+}
+
+function addPageWithType3Font(
+  document: PDFDocument,
+  glyphResources: PDFDict,
+): PDFRef {
+  const font = document.context.register(
+    document.context.obj({
+      Type: 'Font',
+      Subtype: 'Type3',
+      FontBBox: [0, 0, 1000, 1000],
+      FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+      FirstChar: 0,
+      LastChar: 0,
+      Widths: [1000],
+      Encoding: { Type: 'Encoding', Differences: [0, PDFName.of('g1')] },
+      CharProcs: {
+        g1: document.context.register(
+          document.context.stream('1000 0 d0 /Xg1 Do'),
+        ),
+      },
+      Resources: glyphResources,
+    }),
+  );
+  addPageWithFont(document, font);
+  return font;
+}
+
+function addPageWithFont(document: PDFDocument, font: PDFRef): void {
+  document
+    .addPage([200, 200])
+    .node.set(
+      PDFName.of('Resources'),
+      document.context.obj({ Font: { F1: font } }),
+    );
 }
 
 describe('editPdf', () => {
@@ -167,6 +218,83 @@ describe('editPdf', () => {
         ([{ node }]) => node.origin === 'annotation-appearance',
       ),
     ).toHaveLength(1);
+  });
+
+  it('visits the XObjects of a Type 3 font on every page that uses the font', async () => {
+    const input = await PDFDocument.create();
+    const glyphForm = input.context.register(
+      input.context.stream('0 1 1 rg 0 0 1 1 re f', {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 1, 1],
+      }),
+    );
+    const glyphImage = input.context.register(
+      input.context.stream(new Uint8Array(3), {
+        Type: 'XObject',
+        Subtype: 'Image',
+        Width: 1,
+        Height: 1,
+        ColorSpace: 'DeviceRGB',
+        BitsPerComponent: 8,
+      }),
+    );
+    const font = addPageWithType3Font(
+      input,
+      input.context.obj({ XObject: { Xg1: glyphForm, Xg2: glyphImage } }),
+    );
+    addPageWithFont(input, font);
+    const visited: string[] = [];
+
+    await editPdf(
+      await input.save(),
+      [
+        {
+          visit: ({ node }) => {
+            visited.push(describeNode(node));
+          },
+        },
+      ],
+      { signal },
+    );
+
+    expect(visited).toEqual([
+      'page 0: form-xobject Xg1',
+      'page 0: form at depth 1',
+      'page 0: image-xobject Xg2 (initial)',
+      'page 1: image-xobject Xg2 (subsequent-page)',
+    ]);
+  });
+
+  it('skips the soft mask listed among the XObjects of a Type 3 font', async () => {
+    const input = await PDFDocument.create();
+    const softMaskGroup = input.context.register(
+      input.context.stream('0 0 1 1 re f', {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 1, 1],
+        Group: { Type: 'Group', S: 'Transparency', CS: 'DeviceGray' },
+      }),
+    );
+    addPageWithType3Font(
+      input,
+      input.context.obj({
+        XObject: { Xg1: softMaskGroup },
+        ExtGState: {
+          G1: input.context.register(
+            input.context.obj({
+              Type: 'ExtGState',
+              SMask: { Type: 'Mask', S: 'Luminosity', G: softMaskGroup },
+            }),
+          ),
+        },
+      }),
+    );
+    const visit = vi.fn<NonNullable<PdfEditHook['visit']>>();
+
+    await editPdf(await input.save(), [{ visit }], { signal });
+
+    expect(visit).not.toHaveBeenCalled();
   });
 
   it('stops visiting nodes after cancellation', async () => {
