@@ -1,5 +1,23 @@
 # @vivliostyle/cli
 
+## 11.6.1
+
+### Patch Changes
+
+- Count browser startup against `timeout`. The startup wait is no longer cut off after a fixed 30 seconds, and the time it takes is deducted from the time left for typesetting. ([#982](https://github.com/vivliostyle/vivliostyle-cli/pull/982))
+
+- Fix PDF builds on non-English macOS using different default fonts from the preview by launching the headless browser with the English UI locale as well. ([#988](https://github.com/vivliostyle/vivliostyle-cli/pull/988))
+
+- Update @u1f992/mupdf to 1.29.0-alpha.1 (temporary until upstream 1.29.0) ([#986](https://github.com/vivliostyle/vivliostyle-cli/pull/986))
+
+- Update default browser versions ([#981](https://github.com/vivliostyle/vivliostyle-cli/pull/981))
+
+  - Chrome: 160.0.8195.19
+  - Chromium: 1767780
+  - Firefox: stable_162.0
+
+- Update Vivliostyle.js to 2.47.2 with fixes for cross-reference layout, table breaks, footnotes, and page floats. In multi-document publications, page counter resets on the last page of one document now carry over to the next document. ([#985](https://github.com/vivliostyle/vivliostyle-cli/pull/985))
+
 ## 11.6.0
 
 ### Minor Changes

@@ -1,5 +1,7 @@
 # create-vivliostyle-theme
 
+## 11.6.1
+
 ## 11.6.0
 
 ## 11.5.0
