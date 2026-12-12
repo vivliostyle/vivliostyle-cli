@@ -102,6 +102,58 @@ async function addAnnotationAppearance(pdf: Uint8Array): Promise<Uint8Array> {
   return result;
 }
 
+async function addColorFontGlyph(pdf: Uint8Array): Promise<Uint8Array> {
+  const mupdf = await import('mupdf');
+  const doc = mupdf.PDFDocument.openDocument(
+    pdf,
+    'application/pdf',
+  ) as import('mupdf').PDFDocument;
+  const page = doc.loadPage(0);
+  const glyph = doc.addStream('0 1 1 rg', {
+    Type: 'XObject',
+    Subtype: 'Form',
+    BBox: [0, 0, 1, 1],
+  });
+  const font = doc.addObject({
+    Type: 'Font',
+    Subtype: 'Type3',
+    Resources: { XObject: { Xg1: glyph } },
+  });
+  const fonts = doc.newDictionary();
+  fonts.put('ColorFont', font);
+  page.getObject().resolve().get('Resources').put('Font', fonts);
+  const output = doc.saveToBuffer('compress');
+  const result = new Uint8Array(output.asUint8Array());
+  output.destroy();
+  page.destroy();
+  doc.destroy();
+  return result;
+}
+
+async function getColorFontGlyph(pdf: Uint8Array): Promise<string> {
+  const mupdf = await import('mupdf');
+  const doc = mupdf.PDFDocument.openDocument(
+    pdf,
+    'application/pdf',
+  ) as import('mupdf').PDFDocument;
+  const page = doc.loadPage(0);
+  const glyph = page
+    .getObject()
+    .resolve()
+    .get('Resources')
+    .get('Font')
+    .get('ColorFont')
+    .get('Resources')
+    .get('XObject')
+    .get('Xg1');
+  const content = glyph.readStream();
+  const result = content.asString();
+  content.destroy();
+  page.destroy();
+  doc.destroy();
+  return result;
+}
+
 async function replacePageContentsWithRepeatedColorStreams(
   pdf: Uint8Array,
   streamCount: number,
@@ -244,6 +296,22 @@ describe('convertCmykColors', () => {
     });
 
     expect(await getAnnotationAppearance(destPdf)).toBe('0 1 1 0 k');
+  });
+
+  it('converts colors in color font glyphs', async () => {
+    const srcPdf = fs.readFileSync(path.join(fixturesDir, 'text.pdf'));
+    const colorFontPdf = await addColorFontGlyph(srcPdf);
+
+    const destPdf = await convertCmykColors({
+      pdf: colorFontPdf,
+      colorMap: {
+        '[0,10000,10000]': { c: 10000, m: 0, y: 0, k: 0 },
+      },
+      ifUnmappedColorsFound: 'ignore',
+      failures: [],
+    });
+
+    expect(await getColorFontGlyph(destPdf)).toBe('1 0 0 0 k');
   });
 
   it('reports unmapped colors', async () => {
