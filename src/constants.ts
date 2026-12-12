@@ -32,8 +32,8 @@ export const CONTAINER_LOCAL_HOSTNAME = 'host.docker.internal';
 // START DEFAULT_BROWSER_VERSIONS
 // prettier-ignore
 export const DEFAULT_BROWSER_VERSIONS = {
-  chrome: {"linux":"160.0.8195.19","linux_arm":"160.0.8195.19","mac":"160.0.8195.19","mac_arm":"160.0.8195.19","win32":"160.0.8195.19","win64":"160.0.8195.19"},
-  chromium: {"linux":"1767780","linux_arm":"1767780","mac":"1767795","mac_arm":"1767794","win32":"1767716","win64":"1767658"},
+  chrome: {"linux":"159.0.8154.59","linux_arm":"159.0.8154.59","mac":"159.0.8154.59","mac_arm":"159.0.8154.59","win32":"159.0.8154.59","win64":"159.0.8154.59"},
+  chromium: {"linux":"1770609","linux_arm":"1770609","mac":"1770559","mac_arm":"1770548","win32":"1770329","win64":"1770458"},
   firefox: {"linux":"stable_162.0","linux_arm":"stable_162.0","mac":"stable_162.0","mac_arm":"stable_162.0","win32":"stable_162.0","win64":"stable_162.0"},
 } as const;
 // END DEFAULT_BROWSER_VERSIONS
