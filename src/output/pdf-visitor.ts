@@ -67,6 +67,7 @@ interface PdfVisitContext {
   readonly visitedFormsOnPage: Set<number>;
   readonly visitedXObjectDictionariesOnPage: Set<number>;
   readonly visitedType3FontsOnPage: Set<number>;
+  readonly visitedTilingPatternsOnPage: Set<number>;
 }
 
 async function visitNode(
@@ -219,6 +220,7 @@ async function visitResources(
     ownerObjectNumber,
   );
   await visitType3Fonts(context, hooks, resources, pageIndex, formDepth);
+  await visitTilingPatterns(context, hooks, resources, pageIndex, formDepth);
 }
 
 async function visitType3Fonts(
@@ -256,6 +258,44 @@ async function visitType3Fonts(
         context,
         hooks,
         glyphResources,
+        pageIndex,
+        formDepth,
+        objectNumber,
+      );
+    }
+  }
+}
+
+async function visitTilingPatterns(
+  context: PdfVisitContext,
+  hooks: readonly PdfEditHook[],
+  resources: mupdfType.PDFObject,
+  pageIndex: number,
+  formDepth: number,
+): Promise<void> {
+  const patterns = resources.get('Pattern');
+  if (!patterns?.isDictionary()) {
+    return;
+  }
+  const tilingPatterns: mupdfType.PDFObject[] = [];
+  patterns.forEach((pattern) => {
+    if (pattern.isStream() && pattern.get('PatternType')?.toString() === '1') {
+      tilingPatterns.push(pattern);
+    }
+  });
+
+  for (const pattern of tilingPatterns) {
+    const objectNumber = pattern.asIndirect();
+    if (context.visitedTilingPatternsOnPage.has(objectNumber)) {
+      continue;
+    }
+    context.visitedTilingPatternsOnPage.add(objectNumber);
+    const patternResources = pattern.get('Resources');
+    if (patternResources?.isDictionary()) {
+      await visitResources(
+        context,
+        hooks,
+        patternResources,
         pageIndex,
         formDepth,
         objectNumber,
@@ -468,6 +508,7 @@ async function visitDocument(
     context.visitedFormsOnPage.clear();
     context.visitedXObjectDictionariesOnPage.clear();
     context.visitedType3FontsOnPage.clear();
+    context.visitedTilingPatternsOnPage.clear();
     using page = disposable(context.document.loadPage(pageIndex));
     const pageReference = page.getObject();
     const pageObject = pageReference.resolve();
@@ -548,6 +589,7 @@ export async function editPdf(
       visitedFormsOnPage: new Set(),
       visitedXObjectDictionariesOnPage: new Set(),
       visitedType3FontsOnPage: new Set(),
+      visitedTilingPatternsOnPage: new Set(),
     },
     hooks,
   );
