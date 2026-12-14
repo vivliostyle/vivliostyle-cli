@@ -454,6 +454,20 @@ pdfPostprocess takes precedence.
     This is a label only: the content is neither converted nor checked, and
     conformance of the content is the author's responsibility.
 
+  - `experimentalReplaceShading`: ([ShadingReplacementPair](#shadingreplacementpair))[]  
+    Replace shadings in the output PDF, which is what CSS and SVG gradients
+    become. Each painted shading that equals the source of a pair is rewritten
+    into the replacement of the first such pair.
+    Shadings of types 1, 2 and 3 in a device color space, with functions of
+    types 2, 3 and 4, take part; other shadings are left as they are.
+    This option is experimental and may change in any release.
+
+  - `experimentalShadingListOutput`: string  
+    Output the shadings found in the PDF to a JSON file at the specified path.
+    Each item holds a painted shading in the form of a pair source, and
+    `inSoftMask`, which tells whether it is used inside a soft mask.
+    This option is experimental and may change in any release.
+
 #### Type definition
 
 ```ts
@@ -470,6 +484,8 @@ type PdfPostprocessConfig = {
   )[];
   defaultRgbProfile?: string;
   pdfx?: PdfxConfig;
+  experimentalReplaceShading?: ShadingReplacementPair[];
+  experimentalShadingListOutput?: string;
 };
 ```
 
@@ -510,6 +526,13 @@ type PdfPostprocessConfig = {
     spaces are not DeviceCMYK or DeviceGray: log a warning, fail the build,
     or do nothing. (default: warn)
 
+  - `experimentalIfIncompatibleShadingsFound`: "warn" | "error" | "ignore"  
+    What to do when the PDF has shadings outside soft masks, or soft
+    masks of gradients with opacity, whose color spaces are not
+    DeviceCMYK or DeviceGray: log a warning, fail the build, or do
+    nothing. (default: warn)
+    This option is experimental and may change in any release.
+
   - `mapOutput`: string  
     Output the CMYK color map to a JSON file at the specified path.
     Colors converted by the fallback function are not included.
@@ -529,6 +552,10 @@ type CmykConfig = {
     | "error"
     | "ignore";
   ifIncompatibleImagesFound?:
+    | "warn"
+    | "error"
+    | "ignore";
+  experimentalIfIncompatibleShadingsFound?:
     | "warn"
     | "error"
     | "ignore";
@@ -644,6 +671,394 @@ conformance of the content is the author's responsibility.
 type PdfxConfig = {
   version: "X-4" | "X-1a:2003";
   outputIntent: string;
+};
+```
+
+### ShadingReplacementPair
+
+A painted shading and the one that replaces it. Each property of a
+shading holds the PDF entry of the same name, and a property that is
+absent stands for an entry that is absent. Numbers are written as
+decimal strings such as `"0.5"`, and are compared as decimal numbers.
+
+#### Properties
+
+- `ShadingReplacementPair`
+
+  - `source`: {shading: [ShadingType1](#shadingtype1) | [ShadingType2](#shadingtype2) | [ShadingType3](#shadingtype3); softMask?: [ShadingSoftMask](#shadingsoftmask)}  
+    The painted shading to replace. One in the PDF matches when it has
+    the same entries with the same values: an entry that is present
+    with its default value differs from an absent entry, and a shading
+    painted through a soft mask differs from one painted on its own.
+
+  - `replacement`: {shading: [ShadingType1](#shadingtype1) | [ShadingType2](#shadingtype2) | [ShadingType3](#shadingtype3); softMask?: [ShadingSoftMask](#shadingsoftmask)}  
+    The painted shading whose entries are written in place of those of the matched one.
+
+#### Type definition
+
+```ts
+type ShadingReplacementPair = {
+  source: {
+    shading:
+      | ShadingType1
+      | ShadingType2
+      | ShadingType3;
+    softMask?: ShadingSoftMask;
+  };
+  replacement: {
+    shading:
+      | ShadingType1
+      | ShadingType2
+      | ShadingType3;
+    softMask?: ShadingSoftMask;
+  };
+};
+```
+
+### ShadingType1
+
+A PDF function-based shading (`ShadingType` 1). Its `Domain` tells
+where the shading is displayed: it takes no part in the comparison and
+is kept when the shading is replaced.
+
+#### Properties
+
+- `ShadingType1`
+
+  - `shadingType`: "1"
+
+  - `colorSpace`: "DeviceGray" | "DeviceRGB" | "DeviceCMYK"  
+    `ColorSpace`: the name of a device color space.
+
+  - `background`: (string)[]  
+    `Background`: the color components of the background color.
+
+  - `bbox`: (string)[]  
+    `BBox`: the left, bottom, right and top of the bounding box.
+
+  - `antiAlias`: boolean  
+    `AntiAlias`.
+
+  - `matrix`: (string)[]  
+    `Matrix`: the transformation from the domain to the target coordinate space.
+
+  - `function`: [FunctionBasedShadingFunction](#functionbasedshadingfunction) | ([FunctionBasedShadingFunction](#functionbasedshadingfunction))[]  
+    `Function`: one function that outputs every color component, or an
+    array of functions that output one color component each.
+
+#### Type definition
+
+```ts
+type ShadingType1 = {
+  shadingType: "1";
+  colorSpace:
+    | "DeviceGray"
+    | "DeviceRGB"
+    | "DeviceCMYK";
+  background?: string[];
+  bbox?: string[];
+  antiAlias?: boolean;
+  matrix?: string[];
+  function:
+    | FunctionBasedShadingFunction
+    | FunctionBasedShadingFunction[];
+};
+```
+
+### FunctionBasedShadingFunction
+
+The PostScript calculator function (`FunctionType` 4) of a function-based
+shading. Its `Domain` tells where the shading is displayed: it takes no
+part in the comparison and is kept when the shading is replaced.
+
+#### Properties
+
+- `FunctionBasedShadingFunction`
+
+  - `functionType`: "4"
+
+  - `range`: (string)[]  
+    `Range`: the lower and upper limit of each output value.
+
+  - `stream`: string  
+    The decoded stream data: the PostScript calculator code including its
+    outermost braces.
+
+#### Type definition
+
+```ts
+type FunctionBasedShadingFunction = {
+  functionType: "4";
+  range: string[];
+  stream: string;
+};
+```
+
+### ShadingType2
+
+A PDF axial shading (`ShadingType` 2).
+
+#### Properties
+
+- `ShadingType2`
+
+  - `shadingType`: "2"
+
+  - `colorSpace`: "DeviceGray" | "DeviceRGB" | "DeviceCMYK"  
+    `ColorSpace`: the name of a device color space.
+
+  - `background`: (string)[]  
+    `Background`: the color components of the background color.
+
+  - `bbox`: (string)[]  
+    `BBox`: the left, bottom, right and top of the bounding box.
+
+  - `antiAlias`: boolean  
+    `AntiAlias`.
+
+  - `coords`: (string)[]  
+    `Coords`: the starting and ending coordinates of the axis.
+
+  - `domain`: (string)[]  
+    `Domain`: the limiting values of the parametric variable.
+
+  - `function`: [ShadingFunction](#shadingfunction) | ([ShadingFunction](#shadingfunction))[]  
+    `Function`: one function that outputs every color component, or an
+    array of functions that output one color component each.
+
+  - `extend`: (boolean)[]  
+    `Extend`: whether to extend the shading beyond its start and its end.
+
+#### Type definition
+
+```ts
+type ShadingType2 = {
+  shadingType: "2";
+  colorSpace:
+    | "DeviceGray"
+    | "DeviceRGB"
+    | "DeviceCMYK";
+  background?: string[];
+  bbox?: string[];
+  antiAlias?: boolean;
+  coords: string[];
+  domain?: string[];
+  function:
+    | ShadingFunction
+    | ShadingFunction[];
+  extend?: boolean[];
+};
+```
+
+### ShadingFunction
+
+A function that gives the colors of a shading.
+
+#### Type definition
+
+```ts
+type ShadingFunction =
+  | ShadingFunctionType2
+  | ShadingFunctionType3
+  | ShadingFunctionType4;
+```
+
+### ShadingFunctionType2
+
+A PDF exponential interpolation function (`FunctionType` 2).
+
+#### Properties
+
+- `ShadingFunctionType2`
+
+  - `functionType`: "2"
+
+  - `domain`: (string)[]  
+    `Domain`: the lower and upper limit of each input value.
+
+  - `range`: (string)[]  
+    `Range`: the lower and upper limit of each output value.
+
+  - `c0`: (string)[]  
+    `C0`: the output values at the input value 0.
+
+  - `c1`: (string)[]  
+    `C1`: the output values at the input value 1.
+
+  - `n`: string  
+    `N`: the interpolation exponent.
+
+#### Type definition
+
+```ts
+type ShadingFunctionType2 = {
+  functionType: "2";
+  domain: string[];
+  range?: string[];
+  c0?: string[];
+  c1?: string[];
+  n: string;
+};
+```
+
+### ShadingFunctionType3
+
+A PDF stitching function (`FunctionType` 3).
+
+#### Properties
+
+- `ShadingFunctionType3`
+
+  - `functionType`: "3"
+
+  - `domain`: (string)[]  
+    `Domain`: the lower and upper limit of each input value.
+
+  - `range`: (string)[]  
+    `Range`: the lower and upper limit of each output value.
+
+  - `functions`: (ShadingFunction)[]  
+    `Functions`: the one-input functions to stitch.
+
+  - `bounds`: (string)[]  
+    `Bounds`: the input values that separate the functions.
+
+  - `encode`: (string)[]  
+    `Encode`: the input range each function receives, two numbers per function.
+
+#### Type definition
+
+```ts
+type ShadingFunctionType3 = {
+  functionType: "3";
+  domain: string[];
+  range?: string[];
+  functions: ShadingFunction[];
+  bounds: string[];
+  encode: string[];
+};
+```
+
+### ShadingFunctionType4
+
+A PDF PostScript calculator function (`FunctionType` 4).
+
+#### Properties
+
+- `ShadingFunctionType4`
+
+  - `functionType`: "4"
+
+  - `domain`: (string)[]  
+    `Domain`: the lower and upper limit of each input value.
+
+  - `range`: (string)[]  
+    `Range`: the lower and upper limit of each output value.
+
+  - `stream`: string  
+    The decoded stream data: the PostScript calculator code including its
+    outermost braces. The `Length`, `Filter`, `DecodeParms` and `DL`
+    entries of the stream dictionary are not part of the comparison.
+
+#### Type definition
+
+```ts
+type ShadingFunctionType4 = {
+  functionType: "4";
+  domain: string[];
+  range: string[];
+  stream: string;
+};
+```
+
+### ShadingType3
+
+A PDF radial shading (`ShadingType` 3).
+
+#### Properties
+
+- `ShadingType3`
+
+  - `shadingType`: "3"
+
+  - `colorSpace`: "DeviceGray" | "DeviceRGB" | "DeviceCMYK"  
+    `ColorSpace`: the name of a device color space.
+
+  - `background`: (string)[]  
+    `Background`: the color components of the background color.
+
+  - `bbox`: (string)[]  
+    `BBox`: the left, bottom, right and top of the bounding box.
+
+  - `antiAlias`: boolean  
+    `AntiAlias`.
+
+  - `coords`: (string)[]  
+    `Coords`: the center and radius of the starting and ending circles.
+
+  - `domain`: (string)[]  
+    `Domain`: the limiting values of the parametric variable.
+
+  - `function`: [ShadingFunction](#shadingfunction) | ([ShadingFunction](#shadingfunction))[]  
+    `Function`: one function that outputs every color component, or an
+    array of functions that output one color component each.
+
+  - `extend`: (boolean)[]  
+    `Extend`: whether to extend the shading beyond its start and its end.
+
+#### Type definition
+
+```ts
+type ShadingType3 = {
+  shadingType: "3";
+  colorSpace:
+    | "DeviceGray"
+    | "DeviceRGB"
+    | "DeviceCMYK";
+  background?: string[];
+  bbox?: string[];
+  antiAlias?: boolean;
+  coords: string[];
+  domain?: string[];
+  function:
+    | ShadingFunction
+    | ShadingFunction[];
+  extend?: boolean[];
+};
+```
+
+### ShadingSoftMask
+
+The luminosity soft mask through which the shading of a gradient with
+opacity is painted. Its transparency group paints a second shading, whose
+luminosity gives the opacity.
+
+#### Properties
+
+- `ShadingSoftMask`
+
+  - `s`: "Luminosity"  
+    `S`: the subtype of the soft mask.
+
+  - `group`: {colorSpace: "DeviceGray" | "DeviceRGB" | "DeviceCMYK"; isolated?: boolean; knockout?: boolean; shading: [ShadingType1](#shadingtype1) | [ShadingType2](#shadingtype2) | [ShadingType3](#shadingtype3)}
+
+#### Type definition
+
+```ts
+type ShadingSoftMask = {
+  s: "Luminosity";
+  group: {
+    colorSpace:
+      | "DeviceGray"
+      | "DeviceRGB"
+      | "DeviceCMYK";
+    isolated?: boolean;
+    knockout?: boolean;
+    shading:
+      | ShadingType1
+      | ShadingType2
+      | ShadingType3;
+  };
 };
 ```
 
