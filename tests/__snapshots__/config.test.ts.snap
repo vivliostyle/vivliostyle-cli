@@ -126,6 +126,8 @@ Object {
     Object {
       "cmyk": false,
       "defaultRgbProfile": undefined,
+      "experimentalReplaceShading": undefined,
+      "experimentalShadingListOutput": undefined,
       "format": "pdf",
       "path": "__WORKSPACE__/tests/fixtures/config/yuno.pdf",
       "pdfx": undefined,
@@ -338,6 +340,8 @@ Object {
     Object {
       "cmyk": false,
       "defaultRgbProfile": undefined,
+      "experimentalReplaceShading": undefined,
+      "experimentalShadingListOutput": undefined,
       "format": "pdf",
       "path": "__WORKSPACE__/tests/fixtures/config/output1.pdf",
       "pdfx": undefined,
@@ -349,6 +353,8 @@ Object {
     Object {
       "cmyk": false,
       "defaultRgbProfile": undefined,
+      "experimentalReplaceShading": undefined,
+      "experimentalShadingListOutput": undefined,
       "format": "pdf",
       "path": "__WORKSPACE__/tests/fixtures/config/output2.pdf",
       "pdfx": undefined,

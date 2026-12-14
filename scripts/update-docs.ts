@@ -47,6 +47,7 @@ function buildConfigDocs(): Promise<string> {
     | v.ArraySchema<Schema, undefined>
     | v.ObjectSchema<v.ObjectEntries, undefined>
     | v.LooseObjectSchema<v.ObjectEntries, undefined>
+    | v.StrictObjectSchema<v.ObjectEntries, undefined>
     | v.UnionSchema<v.UnionOptions, undefined>
     | v.VariantSchema<string, v.VariantOptions<string>, undefined>
     | v.IntersectSchema<v.IntersectOptions, undefined>
@@ -129,7 +130,8 @@ function buildConfigDocs(): Promise<string> {
       schema[definition] = `(${getSchema(schema.item)[definition]})[]`;
     } else if (
       v.isOfType('object', schema) ||
-      v.isOfType('loose_object', schema)
+      v.isOfType('loose_object', schema) ||
+      v.isOfType('strict_object', schema)
     ) {
       const entries = await Object.values(schema.entries).reduce(
         (acc, value) =>
@@ -167,7 +169,8 @@ function buildConfigDocs(): Promise<string> {
           const inner = getSchema(s);
           if (
             v.isOfType('object', inner) ||
-            v.isOfType('loose_object', inner)
+            v.isOfType('loose_object', inner) ||
+            v.isOfType('strict_object', inner)
           ) {
             return { ...inner.entries };
           }

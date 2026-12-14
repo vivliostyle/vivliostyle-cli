@@ -26,6 +26,7 @@ import {
 } from './pdf-document.js';
 import { editPdf } from './pdf-visitor.js';
 import { createPdfxHook } from './pdfx.js';
+import { createReplaceShadingHook } from './shading.js';
 
 export type SaveOption = Pick<
   PdfOutput,
@@ -35,6 +36,8 @@ export type SaveOption = Pick<
   | 'replaceImage'
   | 'defaultRgbProfile'
   | 'pdfx'
+  | 'experimentalReplaceShading'
+  | 'experimentalShadingListOutput'
 > &
   Pick<ResolvedTaskConfig, 'image'> & {
     cmykMap: CmykMap;
@@ -99,6 +102,8 @@ export async function postProcessPDF({
   replaceImage: replaceImageConfig,
   defaultRgbProfile,
   pdfx,
+  experimentalReplaceShading = [],
+  experimentalShadingListOutput,
   signal,
 }: PostProcessOptions): Promise<void> {
   let pdf = sourcePdf;
@@ -166,9 +171,20 @@ export async function postProcessPDF({
     cmykConfig ? cmykConfig.ifIncompatibleImagesFound : 'ignore',
     failures,
   );
+  const replaceShadingHook = createReplaceShadingHook(
+    experimentalReplaceShading,
+    experimentalShadingListOutput,
+  );
   pdf = await editPdf(
     pdf,
-    [documentHook, cmykColorHook, defaultRgbHook, replaceImageHook, pdfxHook],
+    [
+      documentHook,
+      cmykColorHook,
+      defaultRgbHook,
+      replaceImageHook,
+      replaceShadingHook,
+      pdfxHook,
+    ],
     { signal },
   );
   signal?.throwIfAborted();
