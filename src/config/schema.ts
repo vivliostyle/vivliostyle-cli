@@ -927,11 +927,7 @@ function shadingFunctionProblems(
     problems.push(`${at} must be a function of ${inputs} input values`);
   }
   if (fn.functionType === '2') {
-    if (
-      fn.c0 !== undefined &&
-      fn.c1 !== undefined &&
-      fn.c0.length !== fn.c1.length
-    ) {
+    if ((fn.c0 ?? ['0']).length !== (fn.c1 ?? ['1']).length) {
       problems.push(
         `${at}.c0 and ${at}.c1 must hold the same count of numbers`,
       );
