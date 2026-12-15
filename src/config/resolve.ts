@@ -295,6 +295,7 @@ function resolvePdfxConfig(
 export interface CmykConfig {
   ifUnmappedColorsFound: 'warn' | 'error' | 'ignore';
   ifIncompatibleImagesFound: 'warn' | 'error' | 'ignore';
+  experimentalIfIncompatibleShadingsFound: 'warn' | 'error' | 'ignore';
   reserveMap: CmykMapEntry[];
   fallback: CmykConvertFunction | CmykConversion | undefined;
   mapOutput: string | undefined;
@@ -751,6 +752,8 @@ export function resolveTaskConfig(
           ifUnmappedColorsFound: cmykObject.ifUnmappedColorsFound ?? 'warn',
           ifIncompatibleImagesFound:
             cmykObject.ifIncompatibleImagesFound ?? 'warn',
+          experimentalIfIncompatibleShadingsFound:
+            cmykObject.experimentalIfIncompatibleShadingsFound ?? 'warn',
           reserveMap: resolveMapEntries(cmykObject.reserveMap ?? []),
           fallback:
             typeof cmykObject.fallback === 'object'
@@ -765,6 +768,7 @@ export function resolveTaskConfig(
         return {
           ifUnmappedColorsFound: 'warn',
           ifIncompatibleImagesFound: 'warn',
+          experimentalIfIncompatibleShadingsFound: 'warn',
           reserveMap: [],
           fallback: undefined,
           mapOutput: undefined,

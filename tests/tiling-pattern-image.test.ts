@@ -248,6 +248,7 @@ it('reports an image of a tiling pattern whose color space is incompatible with 
     cmyk: {
       ifUnmappedColorsFound: 'ignore',
       ifIncompatibleImagesFound: 'warn',
+      experimentalIfIncompatibleShadingsFound: 'ignore',
       reserveMap: [],
       fallback: undefined,
       mapOutput: undefined,

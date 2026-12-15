@@ -4,6 +4,7 @@ import type * as mupdfType from 'mupdf';
 import upath from 'upath';
 import * as v from 'valibot';
 
+import type { CmykConfig } from '../config/resolve.js';
 import {
   type FunctionBasedShadingFunction,
   type PaintedShading,
@@ -1039,18 +1040,80 @@ function visitResourcesAbovePage(
 
 type ListedItem = PaintedShading & { inSoftMask: boolean };
 
+function colorSpaceName(shading: mupdfType.PDFObject): string | null {
+  if (!shading.isDictionary()) {
+    return null;
+  }
+  using colorSpace = disposable(shading.get('ColorSpace'));
+  if (colorSpace.isName()) {
+    return colorSpace.asName();
+  }
+  if (!colorSpace.isArray() || colorSpace.length === 0) {
+    return null;
+  }
+  using family = disposable(colorSpace.get(0));
+  return family.isName() ? family.asName() : null;
+}
+
+/**
+ * Counts, by color space, the uses of color spaces other than DeviceCMYK and
+ * DeviceGray.
+ */
+class IncompatibleColorSpaces {
+  readonly #counts = new Map<string, number>();
+
+  add(colorSpace: string | null): void {
+    if (
+      colorSpace !== null &&
+      colorSpace !== 'DeviceCMYK' &&
+      colorSpace !== 'DeviceGray'
+    ) {
+      this.#counts.set(colorSpace, (this.#counts.get(colorSpace) ?? 0) + 1);
+    }
+  }
+
+  /**
+   * Logs a warning for each color space, and returns the description of a
+   * failure when there is any.
+   */
+  report(subject: string, unit: string): string | null {
+    let total = 0;
+    for (const [colorSpace, count] of this.#counts) {
+      total += count;
+      Logger.logWarn(
+        `${subject} color space is incompatible with Device CMYK: ${count} ${unit} in ${colorSpace}`,
+      );
+    }
+    return total > 0
+      ? `${total} ${unit} incompatible with Device CMYK color`
+      : null;
+  }
+}
+
 /**
  * Creates a hook that rewrites each painted shading equal to the source of a
  * pair into the replacement of the first such pair, and that writes the
  * painted shadings it found to `listOutput` when a path is given. Pairs are
  * matched against the PDF as it is before anything is rewritten. A pair
  * whose source equals nothing in the PDF is reported as a warning.
+ *
+ * Unless `ifIncompatibleShadingsFound` is `'ignore'`, the hook also reports
+ * the color spaces other than DeviceCMYK and DeviceGray that remain after the
+ * rewriting: those of shadings outside soft masks, and those of the soft mask
+ * of a gradient with opacity. They are reported as warnings, and with
+ * `'error'` also as entries added to `failures`.
  */
 export function createReplaceShadingHook(
   pairs: readonly ShadingReplacementPair[],
   listOutput: string | undefined,
+  ifIncompatibleShadingsFound: CmykConfig['experimentalIfIncompatibleShadingsFound'],
+  failures: string[],
 ): PdfEditHook {
-  if (pairs.length === 0 && listOutput === undefined) {
+  if (
+    pairs.length === 0 &&
+    listOutput === undefined &&
+    ifIncompatibleShadingsFound === 'ignore'
+  ) {
     return {};
   }
   return {
@@ -1085,17 +1148,21 @@ export function createReplaceShadingHook(
       }[] = [];
       const matchedShadings = new Set<number>();
       const maskedShadingMatches = new Map<number, MaskedShading>();
+      const incompatibleShadings = new IncompatibleColorSpaces();
+      const incompatibleSoftMasks = new IncompatibleColorSpaces();
       const traversal: Traversal = {
         visited: new Set(),
         visitShading(shading, inSoftMask) {
           const description = readShading(shading);
-          if (description === null) {
-            return;
+          const replacement =
+            description === null
+              ? undefined
+              : listAndMatch({ shading: description }, inSoftMask);
+          if (!inSoftMask) {
+            incompatibleShadings.add(
+              replacement?.shading.colorSpace ?? colorSpaceName(shading),
+            );
           }
-          const replacement = listAndMatch(
-            { shading: description },
-            inSoftMask,
-          );
           const number = shading.asIndirect();
           if (!replacement || matchedShadings.has(number)) {
             return;
@@ -1116,6 +1183,12 @@ export function createReplaceShadingHook(
               shading: replacement.shading,
               softMask: replacement.softMask,
             });
+          }
+          if (!inSoftMask) {
+            const written = maskedShadingMatches.get(number) ?? description;
+            incompatibleShadings.add(written.shading.colorSpace);
+            incompatibleShadings.add(written.softMask.group.shading.colorSpace);
+            incompatibleSoftMasks.add(written.softMask.group.colorSpace);
           }
         },
       };
@@ -1144,6 +1217,15 @@ export function createReplaceShadingHook(
           );
         }
       });
+      if (ifIncompatibleShadingsFound !== 'ignore') {
+        const found = [
+          incompatibleShadings.report('Shading', 'shading(s)'),
+          incompatibleSoftMasks.report('Soft mask', 'soft mask(s)'),
+        ].filter((failure) => failure !== null);
+        if (ifIncompatibleShadingsFound === 'error') {
+          failures.push(...found);
+        }
+      }
       if (listOutput !== undefined) {
         await fs.promises.mkdir(upath.dirname(listOutput), { recursive: true });
         await fs.promises.writeFile(
