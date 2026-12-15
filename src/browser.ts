@@ -148,7 +148,7 @@ async function launchBrowser({
       '--edge-skip-compat-layer-relaunch',
     );
 
-    if (process.platform === 'darwin') {
+    if (process.platform === 'darwin' || process.platform === 'linux') {
       args.push('--enable-unsafe-swiftshader');
     }
     if (noSandbox) {
