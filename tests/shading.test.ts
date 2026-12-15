@@ -1826,9 +1826,34 @@ it('accepts pairs that use every shading type, function type and optional entry'
   expect(parsePairs(pairs)).toBe(true);
 });
 
+it.each([
+  ['0', { c0: ['0.5'] }],
+  ['1', { c1: ['0.5'] }],
+])(
+  'accepts a function of one output value that gives the color at the input value %s alone',
+  (_input, color) => {
+    const grayAxial = {
+      ...rgbAxial,
+      colorSpace: 'DeviceGray',
+      function: { functionType: '2', domain: ['0', '1'], ...color, n: '1' },
+    };
+
+    expect(
+      parsePairs([
+        { source: { shading: rgbAxial }, replacement: { shading: grayAxial } },
+      ]),
+    ).toBe(true);
+  },
+);
+
 const withFunction = (changes: Record<string, unknown>) => ({
   ...cmykAxial,
   function: { ...cmykFunction, ...changes },
+});
+
+const cmykFunctionWith = (color: Record<string, unknown>) => ({
+  ...cmykAxial,
+  function: { functionType: '2', domain: ['0', '1'], ...color, n: '1' },
 });
 
 it.each([
@@ -1862,6 +1887,14 @@ it.each([
   [
     'a color count that contradicts the color space',
     withFunction({ c0: ['0', '0', '0'] }),
+  ],
+  [
+    'four color components at the input value 0 and the default one at 1',
+    cmykFunctionWith({ c0: ['0', '0', '0', '0'] }),
+  ],
+  [
+    'four color components at the input value 1 and the default one at 0',
+    cmykFunctionWith({ c1: ['1', '0', '0', '0'] }),
   ],
   [
     'a background that contradicts the color space',
