@@ -1592,6 +1592,96 @@ it('lists each distinct shading once with whether a soft mask uses it', async ()
   ]);
 });
 
+function softMaskState(group: PDFRef): LiteralObject {
+  return { SMask: { Type: 'Mask', S: 'Luminosity', G: group } };
+}
+
+function softMaskGroup(
+  input: PDFDocument,
+  otherResources: (group: PDFRef) => LiteralObject,
+): PDFRef {
+  const group = input.context.nextRef();
+  input.context.assign(
+    group,
+    input.context.stream('', {
+      Type: 'XObject',
+      Subtype: 'Form',
+      BBox: [0, 0, 200, 200],
+      Resources: {
+        Pattern: { P0: { PatternType: 2, Shading: rgbAxialDictionary } },
+        ...otherResources(group),
+      },
+    }),
+  );
+  return group;
+}
+
+function softMaskGroupShading(document: PDFDocument, group: PDFRef): Plain {
+  return plain(
+    document,
+    document.context
+      .lookup(group, PDFStream)
+      .dict.lookup(PDFName.of('Resources'), PDFDict)
+      .lookup(PDFName.of('Pattern'), PDFDict)
+      .lookup(PDFName.of('P0'), PDFDict)
+      .get(PDFName.of('Shading')),
+  );
+}
+
+it('replaces a shading in a soft mask whose own graphics state refers back to the soft mask', async () => {
+  const input = await PDFDocument.create();
+  const group = softMaskGroup(input, (self) => ({
+    ExtGState: { G0: softMaskState(self) },
+  }));
+  input
+    .addPage([200, 200])
+    .node.set(
+      PDFName.of('Resources'),
+      input.context.obj({ ExtGState: { G0: softMaskState(group) } }),
+    );
+
+  const output = await savePdf(input, {
+    experimentalReplaceShading: [
+      { source: { shading: rgbAxial }, replacement: { shading: cmykAxial } },
+    ],
+  });
+
+  expect(softMaskGroupShading(output, group)).toEqual(cmykAxialDictionary);
+});
+
+it('lists and replaces once a shading in a soft mask that two graphics states share', async () => {
+  const input = await PDFDocument.create();
+  const group = softMaskGroup(input, () => ({}));
+  input.addPage([200, 200]).node.set(
+    PDFName.of('Resources'),
+    input.context.obj({
+      ExtGState: { G0: softMaskState(group), G1: softMaskState(group) },
+    }),
+  );
+  const grayAxial: Shading = {
+    ...rgbAxial,
+    colorSpace: 'DeviceGray',
+    function: { functionType: '2', domain: ['0', '1'], n: '1' },
+  };
+  const listOutput = path.join(temporaryDir, 'shadings.json');
+
+  const output = await savePdf(input, {
+    experimentalReplaceShading: [
+      { source: { shading: rgbAxial }, replacement: { shading: cmykAxial } },
+      { source: { shading: cmykAxial }, replacement: { shading: grayAxial } },
+    ],
+    experimentalShadingListOutput: listOutput,
+  });
+
+  expect({
+    list: JSON.parse(fs.readFileSync(listOutput, 'utf8')),
+    shading: softMaskGroupShading(output, group),
+  }).toEqual({
+    list: [{ shading: rgbAxial, inSoftMask: true }],
+    shading: cmykAxialDictionary,
+  });
+});
+
 it('writes the shading list and keeps the shadings when no pair is given', async () => {
   const input = await documentWithPatternShading(rgbAxialDictionary);
   const before = patternShading(input);
