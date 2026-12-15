@@ -299,6 +299,7 @@ function resolvePdfxConfig(
 export interface CmykConfig {
   ifUnmappedColorsFound: 'warn' | 'error' | 'ignore';
   ifIncompatibleImagesFound: 'warn' | 'error' | 'ignore';
+  experimentalIfIncompatibleShadingsFound: 'warn' | 'error' | 'ignore';
   overrideMap: CmykMapEntry[];
   reserveMap: CmykMapEntry[];
   fallback: CmykConvertFunction | CmykConversion | undefined;
@@ -764,6 +765,8 @@ export function resolveTaskConfig(
             (cmykObject.warnUnmapped === false ? 'ignore' : 'warn'),
           ifIncompatibleImagesFound:
             cmykObject.ifIncompatibleImagesFound ?? 'warn',
+          experimentalIfIncompatibleShadingsFound:
+            cmykObject.experimentalIfIncompatibleShadingsFound ?? 'warn',
           // oxlint-disable-next-line typescript/no-deprecated -- preserve overrideMap behavior for existing configurations
           overrideMap: resolveMapEntries(cmykObject.overrideMap ?? []),
           reserveMap: resolveMapEntries(cmykObject.reserveMap ?? []),
@@ -780,6 +783,7 @@ export function resolveTaskConfig(
         return {
           ifUnmappedColorsFound: 'warn',
           ifIncompatibleImagesFound: 'warn',
+          experimentalIfIncompatibleShadingsFound: 'warn',
           overrideMap: [],
           reserveMap: [],
           fallback: undefined,

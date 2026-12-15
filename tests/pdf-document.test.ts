@@ -341,6 +341,7 @@ it('removes a trailing page before visiting its content', async () => {
     cmyk: {
       ifUnmappedColorsFound: 'error',
       ifIncompatibleImagesFound: 'ignore',
+      experimentalIfIncompatibleShadingsFound: 'ignore',
       overrideMap: [],
       reserveMap: [],
       fallback: undefined,

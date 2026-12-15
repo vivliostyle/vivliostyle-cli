@@ -18,6 +18,7 @@ import {
 import * as v from 'valibot';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 
+import type { CmykConfig } from '../src/config/resolve.js';
 import {
   type FunctionBasedShadingFunction,
   type PaintedShading,
@@ -1340,6 +1341,200 @@ it('warns about each pair whose source matches no shading', async () => {
 
   expect(warn.mock.calls.map(([message]) => String(message))).toEqual([
     expect.stringContaining('experimentalReplaceShading[1]'),
+  ]);
+});
+
+function cmykWithShadingPolicy(
+  policy: CmykConfig['experimentalIfIncompatibleShadingsFound'],
+): CmykConfig {
+  return {
+    ifUnmappedColorsFound: 'ignore',
+    ifIncompatibleImagesFound: 'ignore',
+    experimentalIfIncompatibleShadingsFound: policy,
+    overrideMap: [],
+    reserveMap: [],
+    fallback: undefined,
+    mapOutput: undefined,
+  };
+}
+
+async function documentWithShadings(
+  shadings: LiteralObject,
+): Promise<PDFDocument> {
+  const input = await PDFDocument.create();
+  input
+    .addPage([200, 200])
+    .node.set(
+      PDFName.of('Resources'),
+      input.context.obj({ Shading: shadings }),
+    );
+  return input;
+}
+
+function collectWarnings(): () => string[] {
+  const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
+  onTestFinished(() => warn.mockRestore());
+  return () => warn.mock.calls.map(([message]) => String(message));
+}
+
+const grayAxialDictionary = {
+  ...rgbAxialDictionary,
+  ColorSpace: 'DeviceGray',
+  Function: { FunctionType: 2, Domain: [0, 1], N: 1 },
+};
+
+it('warns about the shadings whose color space is neither DeviceCMYK nor DeviceGray', async () => {
+  const warnings = collectWarnings();
+  const input = await documentWithShadings({
+    Sh0: rgbAxialDictionary,
+    Sh1: { ...rgbAxialDictionary, Coords: [0, 0, 50, 0] },
+    Sh2: { ...cmykAxialDictionary, ColorSpace: 'DeviceCMYK' },
+    Sh3: grayAxialDictionary,
+  });
+
+  await savePdf(input, { cmyk: cmykWithShadingPolicy('warn') });
+
+  expect(warnings()).toEqual([
+    'Shading color space is incompatible with Device CMYK: 2 shading(s) in DeviceRGB',
+  ]);
+});
+
+it('fails without writing the PDF when a shading is incompatible and the policy is error', async () => {
+  collectWarnings();
+  const input = await documentWithShadings({ Sh0: rgbAxialDictionary });
+
+  await expect(
+    savePdf(input, { cmyk: cmykWithShadingPolicy('error') }),
+  ).rejects.toThrow('1 shading(s) incompatible with Device CMYK color');
+  expect(fs.existsSync(path.join(temporaryDir, 'output.pdf'))).toBe(false);
+});
+
+it.each<[string, CmykConfig | false]>([
+  ['the policy is ignore', cmykWithShadingPolicy('ignore')],
+  ['cmyk is disabled', false],
+])('reports no shading when %s', async (_name, cmyk) => {
+  const warnings = collectWarnings();
+  const input = await documentWithShadings({ Sh0: rgbAxialDictionary });
+
+  await savePdf(input, { cmyk });
+
+  expect(warnings()).toEqual([]);
+});
+
+it('judges a replaced shading by the color space of its replacement', async () => {
+  const warnings = collectWarnings();
+  const input = await documentWithShadings({
+    Sh0: rgbAxialDictionary,
+    Sh1: grayAxialDictionary,
+  });
+  const grayAxial: Shading = {
+    ...rgbAxial,
+    colorSpace: 'DeviceGray',
+    function: { functionType: '2', domain: ['0', '1'], n: '1' },
+  };
+
+  await savePdf(input, {
+    cmyk: cmykWithShadingPolicy('warn'),
+    experimentalReplaceShading: [
+      { source: { shading: rgbAxial }, replacement: { shading: cmykAxial } },
+      { source: { shading: grayAxial }, replacement: { shading: rgbAxial } },
+    ],
+  });
+
+  expect(warnings()).toEqual([
+    'Shading color space is incompatible with Device CMYK: 1 shading(s) in DeviceRGB',
+  ]);
+});
+
+it('does not report a shading that only a soft mask uses', async () => {
+  const warnings = collectWarnings();
+  const input = await PDFDocument.create();
+  const group = input.context.register(
+    input.context.stream('', {
+      Type: 'XObject',
+      Subtype: 'Form',
+      BBox: [0, 0, 200, 200],
+      Resources: { Shading: { Sh0: rgbAxialDictionary } },
+    }),
+  );
+  input.addPage([200, 200]).node.set(
+    PDFName.of('Resources'),
+    input.context.obj({
+      ExtGState: {
+        G0: { SMask: { Type: 'Mask', S: 'Luminosity', G: group } },
+      },
+    }),
+  );
+
+  await savePdf(input, { cmyk: cmykWithShadingPolicy('warn') });
+
+  expect(warnings()).toEqual([]);
+});
+
+it('warns about the shadings and the soft mask of a gradient with opacity in DeviceRGB', async () => {
+  const warnings = collectWarnings();
+  const { input } = await documentWithPatterns((document) => ({
+    P8: gradientWithOpacity(document),
+  }));
+
+  await savePdf(input, { cmyk: cmykWithShadingPolicy('warn') });
+
+  expect(warnings()).toEqual([
+    'Shading color space is incompatible with Device CMYK: 2 shading(s) in DeviceRGB',
+    'Soft mask color space is incompatible with Device CMYK: 1 soft mask(s) in DeviceRGB',
+  ]);
+});
+
+it('judges a replaced gradient with opacity by its replacement', async () => {
+  const warnings = collectWarnings();
+  const { input } = await documentWithPatterns((document) => ({
+    P8: gradientWithOpacity(document),
+  }));
+
+  await savePdf(input, {
+    cmyk: cmykWithShadingPolicy('error'),
+    experimentalReplaceShading: [
+      { source: rgbMasked, replacement: grayMasked },
+    ],
+  });
+
+  expect(warnings()).toEqual([]);
+});
+
+it('fails when the soft mask of a replaced gradient with opacity stays in DeviceRGB and the policy is error', async () => {
+  collectWarnings();
+  const { input } = await documentWithPatterns((document) => ({
+    P8: gradientWithOpacity(document),
+  }));
+  const replacement: MaskedShading = {
+    ...grayMasked,
+    softMask: {
+      s: 'Luminosity',
+      group: { ...grayMasked.softMask.group, colorSpace: 'DeviceRGB' },
+    },
+  };
+
+  await expect(
+    savePdf(input, {
+      cmyk: cmykWithShadingPolicy('error'),
+      experimentalReplaceShading: [{ source: rgbMasked, replacement }],
+    }),
+  ).rejects.toThrow('1 soft mask(s) incompatible with Device CMYK color');
+});
+
+it('reports a shading that a pair cannot describe by the name of its color space', async () => {
+  const warnings = collectWarnings();
+  const input = await documentWithShadings({
+    Sh0: {
+      ...rgbAxialDictionary,
+      ColorSpace: ['CalRGB', { WhitePoint: [0.9505, 1, 1.089] }],
+    },
+  });
+
+  await savePdf(input, { cmyk: cmykWithShadingPolicy('warn') });
+
+  expect(warnings()).toEqual([
+    'Shading color space is incompatible with Device CMYK: 1 shading(s) in CalRGB',
   ]);
 });
 

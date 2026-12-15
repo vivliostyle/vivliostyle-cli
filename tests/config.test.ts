@@ -1177,6 +1177,7 @@ it('resolves CMYK issue policies and the deprecated warnUnmapped option', async 
     cmyk: {
       ifUnmappedColorsFound: 'warn',
       ifIncompatibleImagesFound: 'warn',
+      experimentalIfIncompatibleShadingsFound: 'warn',
     },
   });
 
@@ -1187,6 +1188,7 @@ it('resolves CMYK issue policies and the deprecated warnUnmapped option', async 
       cmyk: {
         ifUnmappedColorsFound: 'error',
         ifIncompatibleImagesFound: 'ignore',
+        experimentalIfIncompatibleShadingsFound: 'error',
       },
     },
   });
@@ -1194,6 +1196,7 @@ it('resolves CMYK issue policies and the deprecated warnUnmapped option', async 
     cmyk: {
       ifUnmappedColorsFound: 'error',
       ifIncompatibleImagesFound: 'ignore',
+      experimentalIfIncompatibleShadingsFound: 'error',
     },
   });
 

@@ -174,6 +174,8 @@ export async function postProcessPDF({
   const replaceShadingHook = createReplaceShadingHook(
     experimentalReplaceShading,
     experimentalShadingListOutput,
+    cmykConfig ? cmykConfig.experimentalIfIncompatibleShadingsFound : 'ignore',
+    failures,
   );
   pdf = await editPdf(
     pdf,

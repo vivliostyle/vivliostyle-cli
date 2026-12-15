@@ -442,6 +442,17 @@ const CmykConfigSchema = v.pipe(
           or do nothing. (default: warn)
         `),
       ),
+      experimentalIfIncompatibleShadingsFound: v.pipe(
+        v.picklist(['warn', 'error', 'ignore']),
+        v.metadata({ typeString: '"warn" | "error" | "ignore"' }),
+        v.description($`
+          What to do when the PDF has shadings outside soft masks, or soft
+          masks of gradients with opacity, whose color spaces are not
+          DeviceCMYK or DeviceGray: log a warning, fail the build, or do
+          nothing. (default: warn)
+          This option is experimental and may change in any release.
+        `),
+      ),
       mapOutput: v.pipe(
         ValidString,
         v.description($`
