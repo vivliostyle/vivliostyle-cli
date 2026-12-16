@@ -124,9 +124,11 @@ PDF 内の描画構造によって、利用できる処理が異なります。
 | --- | --- | --- |
 | ベクターグラフィック | テキスト、ボーダー、背景色、SVG のベクター要素、カラーフォントのアウトライングリフ | `cmyk` による色置換 |
 | ラスターグラフィック | `img` などで配置したラスター画像、ブラウザがラスター化した要素、カラーフォントのビットマップグリフ | `replaceImage` による画像置換 |
-| シェーディング | CSS や SVG のグラデーション | 変換対象外 |
+| シェーディング | CSS や SVG のグラデーションのうち、ブラウザがラスター化しないもの | `experimentalReplaceShading` によるシェーディング置換 |
 
 同じ要素でも、フィルターなどの指定によってブラウザがラスター化する場合があります。CSS で色を指定した要素が、すべて色置換の対象になるわけではありません。
+
+グラデーションは、その書き方に応じてシェーディングまたはラスター画像として出力されます。詳しくは[グラデーションの置換](#グラデーションの置換)を参照してください。
 
 また、色置換は PDF 内の RGB 値を対象とするため、原稿での RGB 指定と CMYK 指定を区別できません。たとえば `rgb(0 0 0)` と `device-cmyk(0 0 0 1)` を併用すると、色置換の対象となる RGB 黒も K100 に置換されます。RGB と CMYK を任意に併用する用途は想定していません。
 
@@ -247,18 +249,248 @@ export default defineConfig({
 
 置換関数は `{ image, mupdf }` を受け取り、渡された `mupdf` で作成した画像、または `null` を返します。`null` を返すと次の候補を試します。非同期関数も利用できます。画像の所有権と破棄については [ReplaceFunction](../api-javascript.md#replacefunction) と [ReplaceFunctionContext](../api-javascript.md#replacefunctioncontext) を参照してください。
 
+### グラデーションの置換
+
+ブラウザは、CSS や SVG のグラデーションを、その書き方に応じてシェーディングまたはラスター画像として PDF に出力します。シェーディングは、色の変化を座標と関数で表す PDF オブジェクトです。グラデーションの置換に使うオプションは、ブラウザがどちらで出力したかによって決まります。
+
+| PDF での出力 | オプション |
+| --- | --- |
+| シェーディング | `experimentalReplaceShading` |
+| ラスター画像 | `replaceImage` |
+
+グラデーションがラスター画像になる代表的な場合は 2 つあります。1 つは、`background-size` を指定した背景のように、グラデーションをタイルとして繰り返す場合です。もう 1 つは、グラデーションを含む要素に `filter` を指定した場合で、このときは要素全体が 1 枚の画像になります。
+
+| 用途 | CSS | PDF での出力 |
+| --- | --- | --- |
+| 箱全体のグラデーション | `background-image: linear-gradient(to right, red, blue);` | シェーディング |
+| 縞 | `background-image: repeating-linear-gradient(90deg, #ccc 0 2mm, white 2mm 4mm);` | シェーディング |
+| 蛍光ペン風の下線 | `background: linear-gradient(transparent 60%, #ff6 60%);` | シェーディング |
+| 下線 | `background: linear-gradient(to right, red, blue) no-repeat bottom / 100% 2px;` | シェーディング |
+| 縞 | `background-image: linear-gradient(90deg, #ccc 50%, white 50%); background-size: 4mm 100%;` | ラスター画像 |
+| 方眼 | `background-image: linear-gradient(#999 1px, transparent 1px), linear-gradient(90deg, #999 1px, transparent 1px); background-size: 5mm 5mm;` | ラスター画像 |
+| 水玉 | `background-image: radial-gradient(circle, #f66 1mm, transparent 1.1mm); background-size: 5mm 5mm;` | ラスター画像 |
+| 市松 | `background-image: conic-gradient(#ccc 25%, white 0 50%, #ccc 0 75%, white 0); background-size: 10mm 10mm;` | ラスター画像 |
+| 影 | `background-image: linear-gradient(to right, red, blue); filter: drop-shadow(1mm 1mm 1mm gray);` | ラスター画像 |
+
+縞の 2 行は同じ柄を描きます。繰り返しを `repeating-linear-gradient()` で書いたものはシェーディングのまま出力され、`background-size` で書いたものはラスター画像になります。
+
+タイルとして繰り返すグラデーションは、1 ポイントあたり 1 ピクセル（72 ppi）でラスター化され、印刷用としては解像度が不足します。可能であれば、この出力を避けてください。繰り返しを `repeating-linear-gradient()` などの関数で書くか、柄を十分な解像度のラスター画像としてあらかじめ用意し、グラデーションの代わりにその画像を配置します。
+
+ラスター画像として出力されたグラデーションは、`replaceImage` で置換します。この画像には元になる画像ファイルがないので、`source` を指定しない関数による置換を使います。
+
+```js
+import {
+  createBuiltinCmykConversionReplacement,
+  defineConfig,
+} from '@vivliostyle/cli';
+
+export default defineConfig({
+  entry: ['manuscript.html'],
+  pdfPostprocess: {
+    cmyk: true,
+    replaceImage: [createBuiltinCmykConversionReplacement()],
+  },
+});
+```
+
+シェーディングとして出力されたグラデーションは、`pdfPostprocess.experimentalReplaceShading` で置換します。これは、PDF のシェーディング辞書の内容を直接指定する低レベルのオプションです。実験的な位置づけで、名前、書式、挙動はどのリリースでも変わる可能性があります。`replaceImage` と同じく `cmyk` の外側に設定し、`cmyk` が無効でも利用できます。
+
+各エントリは `source` と `replacement` の対で、どちらも `shading` に PDF のシェーディング辞書を書きます。`source` を書くには、まず `pdfPostprocess.experimentalShadingListOutput` で PDF 内のシェーディングを出力します。
+
+```js
+import { defineConfig } from '@vivliostyle/cli';
+
+export default defineConfig({
+  entry: ['manuscript.html'],
+  pdfPostprocess: {
+    experimentalShadingListOutput: 'shadings.json',
+  },
+});
+```
+
+このファイルには、内容の異なるシェーディングが 1 項目ずつ並びます。`linear-gradient(to right, white, cyan)` に対する項目は次のようになります。
+
+```json
+[
+  {
+    "shading": {
+      "shadingType": "2",
+      "colorSpace": "DeviceRGB",
+      "coords": ["0", "0", "1512", "0"],
+      "function": {
+        "functionType": "2",
+        "domain": ["0", "1"],
+        "c0": ["1", "1", "1"],
+        "c1": ["0", "1", "1"],
+        "n": "1"
+      },
+      "extend": [true, true]
+    },
+    "inSoftMask": false
+  }
+]
+```
+
+項目から `inSoftMask` を除いたものを `source` に写し、出力したいシェーディングを同じ形で `replacement` に書きます。
+
+```js
+import { defineConfig } from '@vivliostyle/cli';
+
+export default defineConfig({
+  entry: ['manuscript.html'],
+  pdfPostprocess: {
+    experimentalReplaceShading: [
+      {
+        source: {
+          shading: {
+            shadingType: '2',
+            colorSpace: 'DeviceRGB',
+            coords: ['0', '0', '1512', '0'],
+            function: {
+              functionType: '2',
+              domain: ['0', '1'],
+              c0: ['1', '1', '1'],
+              c1: ['0', '1', '1'],
+              n: '1',
+            },
+            extend: [true, true],
+          },
+        },
+        replacement: {
+          shading: {
+            shadingType: '2',
+            colorSpace: 'DeviceCMYK',
+            coords: ['0', '0', '1512', '0'],
+            function: {
+              functionType: '2',
+              domain: ['0', '1'],
+              c0: ['0', '0', '0', '0'],
+              c1: ['1', '0', '0', '0'],
+              n: '1',
+            },
+            extend: [true, true],
+          },
+        },
+      },
+    ],
+  },
+});
+```
+
+各プロパティは、`coords` に対する `Coords` のように、同じ名前の PDF のエントリを表します。数値は 10 進の文字列で書きます。シェーディングの種類と関数の種類ごとのプロパティは [ShadingReplacementPair](../config.md#shadingreplacementpair) を参照してください。
+
+シェーディングは、すべてのエントリが `source` と等しいときに置換されます。比較は完全一致です。
+
+- `source` で省略したエントリは、シェーディングにも存在しない必要があります。`extend: [false, false]` のように既定値を明示したエントリは、存在しないエントリとは別のものとして扱われます。
+- 数値は 10 進数として比較されます。`"0.5"` と `".50"` は等しい値です。PDF 内の数値は、シェーディングの一覧に出力される値として扱われます。この値は、PDF 内の数値の単精度の値を表す最短の 10 進数です。
+- 座標（`coords`）は比較の対象です。寸法を変えて使ったグラデーションは別のシェーディングになり、それぞれに対が必要です。
+- 表示位置を表す値は比較の対象ではありません。パターンの行列と、関数型のシェーディング（`shadingType: '1'`）およびその関数の `Domain` がこれにあたります。これらは対に書かず、置換後も PDF にある値が残ります。同じ寸法で描かれたグラデーションは、表示位置が違っても同じ対に一致します。ブラウザは寸法をピクセル単位に丸めるので、同じ CSS でも表示位置によって座標が変わることがあり、その場合は別の対が必要です。
+- 計算関数（`functionType: '4'`）は復号後のコードで比較されます。
+
+一致したシェーディングのエントリは、`replacement` のエントリに書き換えられます。そのため `replacement` には色だけでなく座標も書きます。`replacement` を関数型のシェーディングにできるのは、`source` も関数型のシェーディングである場合です。複数の対の `source` が一致する場合は、配列で最初の対が使われます。`source` が PDF 内の何にも一致しなかった対は、警告として報告されます。
+
+一覧に出るのは、種類が 1、2、3 で、色空間が DeviceGray、DeviceRGB、DeviceCMYK のいずれかであり、関数の種類が 2、3、4 のシェーディングです。それ以外のシェーディングは変更されず、一覧にも出ません。
+
+#### 不透明度を持つグラデーション
+
+ブラウザは、不透明度を持つグラデーションを、色を表すシェーディングとソフトマスクの組として出力します。ソフトマスクは透明グループを持ち、その中のもう 1 つのシェーディングの輝度が不透明度になります。一覧では、この組が 1 項目になり、`shading` に加えて `softMask` を持ちます。`linear-gradient(to right, rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.8))` に対する項目は次のようになります。
+
+```json
+[
+  {
+    "shading": {
+      "shadingType": "1",
+      "colorSpace": "DeviceRGB",
+      "function": {
+        "functionType": "4",
+        "range": ["0", "1", "0", "1", "0", "1"],
+        "stream": "{pop\ndup 0 le {pop 0 0 0 .2 0} if\n…}"
+      }
+    },
+    "softMask": {
+      "s": "Luminosity",
+      "group": {
+        "colorSpace": "DeviceRGB",
+        "isolated": true,
+        "shading": {
+          "shadingType": "2",
+          "colorSpace": "DeviceRGB",
+          "coords": ["0", "0", "2117", "0"],
+          "function": {
+            "functionType": "2",
+            "domain": ["0", "1"],
+            "c0": ["0.2", "0.2", "0.2"],
+            "c1": ["0.8", "0.8", "0.8"],
+            "n": "1"
+          },
+          "extend": [true, true]
+        }
+      }
+    },
+    "inSoftMask": false
+  }
+]
+```
+
+`shading` は色を表すシェーディングです（上の例では `stream` の途中を省略しています）。`softMask.group` の `colorSpace`、`isolated`、`knockout` は透明グループの `CS`、`I`、`K` を表し、`softMask.group.shading` は不透明度を表すシェーディングです。上の例では、`c0` の `0.2` と `c1` の `0.8` が不透明度です。
+
+置換するには、項目から `inSoftMask` を除いたものを `source` に写し、同じ形の `replacement` を書きます。`softMask` の有無は `source` と `replacement` で同じでなければなりません。次の `replacement` は、色を DeviceCMYK に、透明グループと不透明度のシェーディングを DeviceGray にします。
+
+```js
+replacement: {
+  shading: {
+    shadingType: '1',
+    colorSpace: 'DeviceCMYK',
+    function: {
+      functionType: '4',
+      range: ['0', '1', '0', '1', '0', '1', '0', '1'],
+      stream: '{pop pop 0 0 0 1}',
+    },
+  },
+  softMask: {
+    s: 'Luminosity',
+    group: {
+      colorSpace: 'DeviceGray',
+      isolated: true,
+      shading: {
+        shadingType: '2',
+        colorSpace: 'DeviceGray',
+        coords: ['0', '0', '2117', '0'],
+        function: {
+          functionType: '2',
+          domain: ['0', '1'],
+          c0: ['0.2'],
+          c1: ['0.8'],
+          n: '1',
+        },
+        extend: [true, true],
+      },
+    },
+  },
+},
+```
+
+不透明度を持つグラデーションは、2 つのシェーディング、ソフトマスクの種別、透明グループのエントリがすべて `source` と等しいときに置換されます。パターンとグループの行列、境界ボックス、リソース名、内容ストリームは比較の対象ではなく、置換後も PDF にある値が残ります。
+
+透明グループの色空間が DeviceRGB のままの PDF は、出力インテントが CMYK の PDF/X-4 として Acrobat のプリフライトで検査すると、表示される色がすべて DeviceCMYK であってもエラーになります。
+
+`"inSoftMask": true` の項目は、上の組に当てはまらないソフトマスクの中で使われているシェーディングです。
+
+`cmyk` が有効な場合、グラデーション内の `device-cmyk()` の色は、それを表す RGB 値として一覧に出ます。どの RGB 値がどの CMYK 値を表すかは、`cmyk.mapOutput` で出力できます。
+
 ### 未変換の色と画像の検出
 
-`pdfPostprocess.cmyk` では、未変換の色と画像に対する処理を個別に設定できます。
+`pdfPostprocess.cmyk` では、未変換の色、画像、シェーディングに対する処理を個別に設定できます。
 
 | 設定 | 検出対象 |
 | --- | --- |
 | `ifUnmappedColorsFound` | 対応表と `fallback` で変換できなかった RGB 色指定 |
 | `ifIncompatibleImagesFound` | 画像走査で見つかった、色空間が DeviceCMYK または DeviceGray ではない画像 |
+| `experimentalIfIncompatibleShadingsFound` | ソフトマスクの外にあるシェーディングと、不透明度を持つグラデーションのソフトマスクのうち、色空間が DeviceCMYK または DeviceGray ではないもの |
 
-どちらも `"warn"`（警告、既定値）、`"error"`（ビルドエラー）、`"ignore"`（報告しない）を指定できます。画像の検査は置換後の画像にも適用され、`replaceImage` が未設定でも実行されます。`cmyk` を無効にすると、この画像の検査も無効になります。
+いずれも `"warn"`（警告、既定値）、`"error"`（ビルドエラー）、`"ignore"`（報告しない）を指定できます。画像の検査は置換後の画像にも適用され、`replaceImage` が未設定でも実行されます。シェーディングの検査は、置換されたシェーディングを置換後の色空間で判定し、`experimentalReplaceShading` が未設定でも実行されます。`cmyk` を無効にすると、画像とシェーディングの検査も無効になります。`experimentalIfIncompatibleShadingsFound` は実験的な設定で、今後のリリースで変更される可能性があります。
 
-これらは変換処理の対象を検査する設定であり、シェーディングを含む PDF 全体の色空間や、印刷条件への適合性を保証するものではありません。出力 PDF は別途確認してください。たとえば Ghostscript の [`ink_cov`](https://ghostscript.readthedocs.io/en/latest/Devices.html#ink-coverage-output) でページごとの CMYK インク量を確認できます。1C や 2C 印刷では、使用しないはずのインクの混入を確認できます。CMYK 4 色印刷では、この出力から RGB 要素の残存を判定することはできません。
+これらは変換処理の対象を検査する設定であり、PDF 全体の色空間や、印刷条件への適合性を保証するものではありません。出力 PDF は別途確認してください。たとえば Ghostscript の [`ink_cov`](https://ghostscript.readthedocs.io/en/latest/Devices.html#ink-coverage-output) でページごとの CMYK インク量を確認できます。1C や 2C 印刷では、使用しないはずのインクの混入を確認できます。CMYK 4 色印刷では、この出力から RGB 要素の残存を判定することはできません。
 
 ```sh
 gs -dQUIET -dBATCH -dNOPAUSE -sOutputFile=- -sDEVICE=ink_cov output.pdf

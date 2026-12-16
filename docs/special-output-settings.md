@@ -130,9 +130,11 @@ The available processing depends on how an element is represented in the PDF.
 | --- | --- | --- |
 | Vector graphics | Text, borders, background colors, SVG vector elements, outline glyphs of color fonts | Color replacement with `cmyk` |
 | Raster graphics | Raster images placed with `img`, elements rasterized by the browser, bitmap glyphs of color fonts | Image replacement with `replaceImage` |
-| Shadings | CSS and SVG gradients | Not converted |
+| Shadings | CSS and SVG gradients that the browser does not rasterize | Shading replacement with `experimentalReplaceShading` |
 
 The browser may rasterize an element when effects such as filters are applied. Specifying an element's color in CSS does not guarantee that it will be eligible for color replacement.
+
+A gradient is output as a shading or as a raster image, depending on how it is written. See [Replacing gradients](#replacing-gradients).
 
 Color replacement operates on RGB values in the PDF and cannot distinguish an RGB specification from a CMYK specification in the manuscript. For example, if `rgb(0 0 0)` and `device-cmyk(0 0 0 1)` are used together, RGB black processed by color replacement also becomes K100. This feature is not designed to freely mix RGB and CMYK colors.
 
@@ -253,18 +255,248 @@ In addition to a path, `replacement` accepts a replacement function. For automat
 
 A replacement function receives `{ image, mupdf }` and returns an image created with the supplied `mupdf` module, or `null` to try the next candidate. Asynchronous functions are supported. For image ownership and disposal requirements, see [ReplaceFunction](./api-javascript.md#replacefunction) and [ReplaceFunctionContext](./api-javascript.md#replacefunctioncontext).
 
+### Replacing gradients
+
+The browser outputs a CSS or SVG gradient to the PDF either as a shading or as a raster image, depending on how the gradient is written. A shading is a PDF object that describes a color transition with coordinates and a function. The option that replaces a gradient depends on which of the two the browser output.
+
+| Output in the PDF | Option |
+| --- | --- |
+| Shading | `experimentalReplaceShading` |
+| Raster image | `replaceImage` |
+
+A gradient becomes a raster image in two typical cases. One is a gradient that repeats as a tile, as with `background-size`. The other is a gradient in an element with a `filter`, where the whole element becomes one image.
+
+| Use | CSS | Output in the PDF |
+| --- | --- | --- |
+| Gradient over a whole box | `background-image: linear-gradient(to right, red, blue);` | Shading |
+| Stripes | `background-image: repeating-linear-gradient(90deg, #ccc 0 2mm, white 2mm 4mm);` | Shading |
+| Highlighter | `background: linear-gradient(transparent 60%, #ff6 60%);` | Shading |
+| Underline | `background: linear-gradient(to right, red, blue) no-repeat bottom / 100% 2px;` | Shading |
+| Stripes | `background-image: linear-gradient(90deg, #ccc 50%, white 50%); background-size: 4mm 100%;` | Raster image |
+| Grid paper | `background-image: linear-gradient(#999 1px, transparent 1px), linear-gradient(90deg, #999 1px, transparent 1px); background-size: 5mm 5mm;` | Raster image |
+| Polka dots | `background-image: radial-gradient(circle, #f66 1mm, transparent 1.1mm); background-size: 5mm 5mm;` | Raster image |
+| Checkerboard | `background-image: conic-gradient(#ccc 25%, white 0 50%, #ccc 0 75%, white 0); background-size: 10mm 10mm;` | Raster image |
+| Shadow | `background-image: linear-gradient(to right, red, blue); filter: drop-shadow(1mm 1mm 1mm gray);` | Raster image |
+
+The two rows for stripes draw the same pattern. The repetition written with `repeating-linear-gradient()` stays a shading, and the repetition written with `background-size` becomes a raster image.
+
+The browser rasterizes a gradient that repeats as a tile at one pixel per point, that is, 72 pixels per inch, which is a low resolution for print. Where possible, avoid this output. Write the repetition with a function such as `repeating-linear-gradient()`, or prepare the pattern as a raster image of sufficient resolution and place that image instead of the gradient.
+
+A gradient that is output as a raster image is replaced with `replaceImage`. The image has no source file, so use a function-based replacement without a `source`.
+
+```js
+import {
+  createBuiltinCmykConversionReplacement,
+  defineConfig,
+} from '@vivliostyle/cli';
+
+export default defineConfig({
+  entry: ['manuscript.html'],
+  pdfPostprocess: {
+    cmyk: true,
+    replaceImage: [createBuiltinCmykConversionReplacement()],
+  },
+});
+```
+
+A gradient that is output as a shading is replaced with `pdfPostprocess.experimentalReplaceShading`. This is a low-level option that specifies the content of PDF shading dictionaries directly. It is experimental: its name, its format and its behavior may change in any release. Like `replaceImage`, it is configured outside `cmyk` and works even when `cmyk` is disabled.
+
+Each entry pairs a `source` with a `replacement`, and both hold a PDF shading dictionary as `shading`. To write a `source`, first output the shadings of the PDF with `pdfPostprocess.experimentalShadingListOutput`.
+
+```js
+import { defineConfig } from '@vivliostyle/cli';
+
+export default defineConfig({
+  entry: ['manuscript.html'],
+  pdfPostprocess: {
+    experimentalShadingListOutput: 'shadings.json',
+  },
+});
+```
+
+The file lists each distinct shading once. An item for `linear-gradient(to right, white, cyan)` looks like this.
+
+```json
+[
+  {
+    "shading": {
+      "shadingType": "2",
+      "colorSpace": "DeviceRGB",
+      "coords": ["0", "0", "1512", "0"],
+      "function": {
+        "functionType": "2",
+        "domain": ["0", "1"],
+        "c0": ["1", "1", "1"],
+        "c1": ["0", "1", "1"],
+        "n": "1"
+      },
+      "extend": [true, true]
+    },
+    "inSoftMask": false
+  }
+]
+```
+
+Copy an item without its `inSoftMask` to `source`, and write the shading to output as `replacement` in the same form.
+
+```js
+import { defineConfig } from '@vivliostyle/cli';
+
+export default defineConfig({
+  entry: ['manuscript.html'],
+  pdfPostprocess: {
+    experimentalReplaceShading: [
+      {
+        source: {
+          shading: {
+            shadingType: '2',
+            colorSpace: 'DeviceRGB',
+            coords: ['0', '0', '1512', '0'],
+            function: {
+              functionType: '2',
+              domain: ['0', '1'],
+              c0: ['1', '1', '1'],
+              c1: ['0', '1', '1'],
+              n: '1',
+            },
+            extend: [true, true],
+          },
+        },
+        replacement: {
+          shading: {
+            shadingType: '2',
+            colorSpace: 'DeviceCMYK',
+            coords: ['0', '0', '1512', '0'],
+            function: {
+              functionType: '2',
+              domain: ['0', '1'],
+              c0: ['0', '0', '0', '0'],
+              c1: ['1', '0', '0', '0'],
+              n: '1',
+            },
+            extend: [true, true],
+          },
+        },
+      },
+    ],
+  },
+});
+```
+
+Each property holds the PDF entry of the same name, such as `Coords` for `coords`, and numbers are written as decimal strings. For the properties of each shading type and function type, see [ShadingReplacementPair](./config.md#shadingreplacementpair).
+
+A shading is replaced when every entry equals `source`. The comparison is exact.
+
+- An entry that `source` omits must be absent from the shading. An entry that is present with its default value, such as `extend: [false, false]`, differs from an absent entry.
+- Numbers are compared as decimal numbers, so `"0.5"` equals `".50"`. A number of the PDF has the value that the shading list gives for it, which is the shortest decimal number that denotes its single-precision value.
+- The coordinates (`coords`) take part in the comparison. A gradient that the manuscript uses at several sizes produces a different shading for each, and each needs its own pair.
+- Values that tell where a gradient is displayed take no part in the comparison: the matrix of a pattern, and the `Domain` of a function-based shading (`shadingType: '1'`) and of its function. A pair does not hold them, and the values in the PDF stay after the replacement. A gradient drawn at the same size matches the same pair wherever it is displayed. The browser rounds sizes to whole pixels, so the coordinates of the same CSS can differ by position, and each then needs its own pair.
+- A calculator function (`functionType: '4'`) is compared by its decoded code.
+
+The entries of `replacement` are written in place of the entries of the matched shading, so `replacement` holds the coordinates as well as the colors. `replacement` can be a function-based shading when `source` is a function-based shading. When several pairs have a `source` that matches, the first one in the array applies. A pair whose `source` matches nothing in the PDF is reported as a warning.
+
+The list holds shadings of types 1, 2 and 3 in the DeviceGray, DeviceRGB or DeviceCMYK color space whose functions are of types 2, 3 and 4. Other shadings stay as they are and do not appear in the list.
+
+#### Gradients with opacity
+
+The browser outputs a gradient with opacity as a shading that gives the colors together with a soft mask. The soft mask has a transparency group, and the luminosity of a second shading in that group gives the opacity. In the list, the whole appears as one item, which has a `softMask` beside its `shading`. An item for `linear-gradient(to right, rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.8))` looks like this.
+
+```json
+[
+  {
+    "shading": {
+      "shadingType": "1",
+      "colorSpace": "DeviceRGB",
+      "function": {
+        "functionType": "4",
+        "range": ["0", "1", "0", "1", "0", "1"],
+        "stream": "{pop\ndup 0 le {pop 0 0 0 .2 0} if\n…}"
+      }
+    },
+    "softMask": {
+      "s": "Luminosity",
+      "group": {
+        "colorSpace": "DeviceRGB",
+        "isolated": true,
+        "shading": {
+          "shadingType": "2",
+          "colorSpace": "DeviceRGB",
+          "coords": ["0", "0", "2117", "0"],
+          "function": {
+            "functionType": "2",
+            "domain": ["0", "1"],
+            "c0": ["0.2", "0.2", "0.2"],
+            "c1": ["0.8", "0.8", "0.8"],
+            "n": "1"
+          },
+          "extend": [true, true]
+        }
+      }
+    },
+    "inSoftMask": false
+  }
+]
+```
+
+`shading` is the shading that gives the colors (the example leaves out the middle of `stream`). The `colorSpace`, `isolated` and `knockout` of `softMask.group` hold the `CS`, `I` and `K` of the transparency group, and `softMask.group.shading` is the shading that gives the opacity. In the example, the `0.2` of `c0` and the `0.8` of `c1` are the opacities.
+
+To replace one, copy the item without its `inSoftMask` to `source`, and write a `replacement` of the same form. The `source` and the `replacement` of a pair must both have a `softMask`, or neither. The following `replacement` puts the colors in DeviceCMYK, and the transparency group and the shading of the opacity in DeviceGray.
+
+```js
+replacement: {
+  shading: {
+    shadingType: '1',
+    colorSpace: 'DeviceCMYK',
+    function: {
+      functionType: '4',
+      range: ['0', '1', '0', '1', '0', '1', '0', '1'],
+      stream: '{pop pop 0 0 0 1}',
+    },
+  },
+  softMask: {
+    s: 'Luminosity',
+    group: {
+      colorSpace: 'DeviceGray',
+      isolated: true,
+      shading: {
+        shadingType: '2',
+        colorSpace: 'DeviceGray',
+        coords: ['0', '0', '2117', '0'],
+        function: {
+          functionType: '2',
+          domain: ['0', '1'],
+          c0: ['0.2'],
+          c1: ['0.8'],
+          n: '1',
+        },
+        extend: [true, true],
+      },
+    },
+  },
+},
+```
+
+A gradient with opacity is replaced when its two shadings, the subtype of its soft mask and the entries of its transparency group all equal `source`. The matrices, bounding boxes, resource names and content streams of the patterns and of the group take no part in the comparison, and the values in the PDF stay after the replacement.
+
+A PDF whose transparency group stays in DeviceRGB fails Acrobat's preflight as PDF/X-4 with a CMYK output intent, even when every visible color is in DeviceCMYK.
+
+An item with `"inSoftMask": true` is a shading used inside a soft mask that does not have the form above.
+
+When `cmyk` is enabled, a `device-cmyk()` color in a gradient appears in the list as the RGB value that represents it. `cmyk.mapOutput` outputs which RGB value represents which CMYK value.
+
 ### Detecting unconverted colors and images
 
-`pdfPostprocess.cmyk` provides separate policies for unconverted colors and images.
+`pdfPostprocess.cmyk` provides separate policies for unconverted colors, images and shadings.
 
 | Setting | Detection target |
 | --- | --- |
 | `ifUnmappedColorsFound` | RGB color specifications not converted by the color map or `fallback` |
 | `ifIncompatibleImagesFound` | Images encountered during the image scan whose color space is neither DeviceCMYK nor DeviceGray |
+| `experimentalIfIncompatibleShadingsFound` | Shadings outside soft masks, and soft masks of gradients with opacity, whose color space is neither DeviceCMYK nor DeviceGray |
 
-Both accept `"warn"` (log a warning, the default), `"error"` (fail the build), or `"ignore"` (do not report). Image validation also checks replacement images and runs even when `replaceImage` is not configured. Disabling `cmyk` disables this image validation.
+Each accepts `"warn"` (log a warning, the default), `"error"` (fail the build), or `"ignore"` (do not report). Image validation also checks replacement images and runs even when `replaceImage` is not configured. Shading validation checks a replaced shading by its replacement and runs even when `experimentalReplaceShading` is not configured. Disabling `cmyk` disables the image and shading validation. `experimentalIfIncompatibleShadingsFound` is experimental and may change in any release.
 
-These policies check the elements visited by the conversion process. They do not guarantee the color spaces of the entire PDF, including shadings, or its suitability for a printing condition. Check the output PDF separately. For example, Ghostscript's [`ink_cov` device](https://ghostscript.readthedocs.io/en/latest/Devices.html#ink-coverage-output) reports CMYK ink amounts per page. For one- or two-color printing, these values can reveal use of unintended ink channels. For four-color CMYK printing, they cannot determine whether RGB elements remain.
+These policies check the elements visited by the conversion process. They do not guarantee the color spaces of the entire PDF or its suitability for a printing condition. Check the output PDF separately. For example, Ghostscript's [`ink_cov` device](https://ghostscript.readthedocs.io/en/latest/Devices.html#ink-coverage-output) reports CMYK ink amounts per page. For one- or two-color printing, these values can reveal use of unintended ink channels. For four-color CMYK printing, they cannot determine whether RGB elements remain.
 
 ```sh
 gs -dQUIET -dBATCH -dNOPAUSE -sOutputFile=- -sDEVICE=ink_cov output.pdf

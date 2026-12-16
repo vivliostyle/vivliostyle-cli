@@ -442,6 +442,17 @@ const CmykConfigSchema = v.pipe(
           or do nothing. (default: warn)
         `),
       ),
+      experimentalIfIncompatibleShadingsFound: v.pipe(
+        v.picklist(['warn', 'error', 'ignore']),
+        v.metadata({ typeString: '"warn" | "error" | "ignore"' }),
+        v.description($`
+          What to do when the PDF has shadings outside soft masks, or soft
+          masks of gradients with opacity, whose color spaces are not
+          DeviceCMYK or DeviceGray: log a warning, fail the build, or do
+          nothing. (default: warn)
+          This option is experimental and may change in any release.
+        `),
+      ),
       mapOutput: v.pipe(
         ValidString,
         v.description($`
@@ -584,6 +595,619 @@ export type ResolvedReplaceImageConfig = (
   | ResolvedReplacement
 )[];
 
+/*
+ * A note of the form "Chromium: ..." on a property below records how
+ * Chromium/Skia is known to write shadings, as of Chrome 160, where that is
+ * narrower than what the PDF specification allows.
+ *
+ * - "Chromium: never": the specification allows the entry, but Chromium/Skia
+ *   is not known to write it.
+ * - "Chromium: always": the specification lets the entry be omitted, but
+ *   Chromium/Skia is not known to omit it.
+ * - "Chromium: only X": the specification allows other values, but
+ *   Chromium/Skia is not known to write any value other than X.
+ */
+
+export type ShadingFunctionType2 = {
+  functionType: '2';
+  domain: string[];
+  /** Chromium: never */
+  range?: string[];
+  /** Chromium: always */
+  c0?: string[];
+  /** Chromium: always */
+  c1?: string[];
+  /** Chromium: only 1 */
+  n: string;
+};
+
+export type ShadingFunctionType3 = {
+  functionType: '3';
+  domain: string[];
+  /** Chromium: never */
+  range?: string[];
+  /** Chromium: only type 2 functions */
+  functions: ShadingFunction[];
+  bounds: string[];
+  encode: string[];
+};
+
+export type ShadingFunctionType4 = {
+  functionType: '4';
+  domain: string[];
+  range: string[];
+  stream: string;
+};
+
+export type ShadingFunction =
+  | ShadingFunctionType2
+  | ShadingFunctionType3
+  | ShadingFunctionType4;
+
+/**
+ * The PostScript calculator function of a function-based shading. Its
+ * `Domain` tells where the shading is displayed, so it is not described: it
+ * takes no part in the comparison and is kept when the shading is replaced.
+ */
+export type FunctionBasedShadingFunction = {
+  functionType: '4';
+  range: string[];
+  stream: string;
+};
+
+export type ShadingColorSpace = 'DeviceGray' | 'DeviceRGB' | 'DeviceCMYK';
+
+type ShadingCommonEntries = {
+  /** Chromium: only DeviceRGB */
+  colorSpace: ShadingColorSpace;
+  /** Chromium: never */
+  background?: string[];
+  /** Chromium: never */
+  bbox?: string[];
+  /** Chromium: never */
+  antiAlias?: boolean;
+};
+
+/**
+ * A function-based shading. Its `Domain` tells where the shading is
+ * displayed, so it is not described: it takes no part in the comparison and
+ * is kept when the shading is replaced.
+ */
+export type ShadingType1 = ShadingCommonEntries & {
+  shadingType: '1';
+  /** Chromium: never */
+  matrix?: string[];
+  /** Chromium: only a single function */
+  function: FunctionBasedShadingFunction | FunctionBasedShadingFunction[];
+};
+
+export type ShadingType2 = ShadingCommonEntries & {
+  shadingType: '2';
+  coords: string[];
+  /** Chromium: never */
+  domain?: string[];
+  /** Chromium: only a single function of type 2 or type 3 */
+  function: ShadingFunction | ShadingFunction[];
+  /** Chromium: always */
+  extend?: boolean[];
+};
+
+export type ShadingType3 = ShadingCommonEntries & {
+  shadingType: '3';
+  coords: string[];
+  /** Chromium: never */
+  domain?: string[];
+  /** Chromium: only a single function of type 2 or type 3 */
+  function: ShadingFunction | ShadingFunction[];
+  /** Chromium: always */
+  extend?: boolean[];
+};
+
+export type Shading = ShadingType1 | ShadingType2 | ShadingType3;
+
+/**
+ * The luminosity soft mask through which Chromium/Skia paints the shading of
+ * a gradient with opacity. The transparency group of the soft mask paints a
+ * second shading, whose luminosity gives the opacity.
+ */
+export type ShadingSoftMask = {
+  s: 'Luminosity';
+  group: {
+    /** Chromium: only DeviceRGB */
+    colorSpace: ShadingColorSpace;
+    /** Chromium: always, only true */
+    isolated?: boolean;
+    /** Chromium: never */
+    knockout?: boolean;
+    /** The shading whose luminosity gives the opacity. */
+    shading: Shading;
+  };
+};
+
+/**
+ * A shading as it is painted: on its own, or, for a gradient with opacity,
+ * through a soft mask. Chromium/Skia writes the latter as a tiling pattern
+ * that sets the soft mask and paints the shading. The matrices, bounding
+ * boxes, steps, resource names and content streams of the patterns and of the
+ * transparency group tell where the gradient is displayed, so they are not
+ * described: they take no part in the comparison and are kept when the
+ * gradient is replaced.
+ */
+export type PaintedShading = {
+  /** The shading that gives the colors. */
+  shading: Shading;
+  /** Chromium: only for a gradient with opacity */
+  softMask?: ShadingSoftMask;
+};
+
+export interface ShadingReplacementPair {
+  source: PaintedShading;
+  replacement: PaintedShading;
+}
+
+const SHADING_COMPONENT_COUNTS: Record<ShadingColorSpace, number> = {
+  DeviceGray: 1,
+  DeviceRGB: 3,
+  DeviceCMYK: 4,
+};
+
+const ShadingNumberSchema = v.pipe(
+  v.string(),
+  v.regex(
+    /^[+\-]?(?:\d+\.?\d*|\.\d+)$/v,
+    'Expected a decimal number such as "0.5"',
+  ),
+);
+
+const shadingNumbers = (description: string) =>
+  v.pipe(v.array(ShadingNumberSchema), v.description(description));
+
+const optionalShadingNumbers = (description: string) =>
+  v.exactOptional(shadingNumbers(description));
+
+const functionDomainDescription = $`
+  \`Domain\`: the lower and upper limit of each input value.
+`;
+const functionRangeDescription = $`
+  \`Range\`: the lower and upper limit of each output value.
+`;
+
+const ShadingFunctionType2Schema = v.pipe(
+  v.strictObject({
+    functionType: v.literal('2'),
+    domain: shadingNumbers(functionDomainDescription),
+    range: optionalShadingNumbers(functionRangeDescription),
+    c0: optionalShadingNumbers('`C0`: the output values at the input value 0.'),
+    c1: optionalShadingNumbers('`C1`: the output values at the input value 1.'),
+    n: v.pipe(
+      ShadingNumberSchema,
+      v.description('`N`: the interpolation exponent.'),
+    ),
+  }),
+  v.title('ShadingFunctionType2'),
+  v.description('A PDF exponential interpolation function (`FunctionType` 2).'),
+);
+
+const ShadingFunctionType4Schema = v.pipe(
+  v.strictObject({
+    functionType: v.literal('4'),
+    domain: shadingNumbers(functionDomainDescription),
+    range: shadingNumbers(functionRangeDescription),
+    stream: v.pipe(
+      v.string(),
+      v.description($`
+        The decoded stream data: the PostScript calculator code including its
+        outermost braces. The \`Length\`, \`Filter\`, \`DecodeParms\` and \`DL\`
+        entries of the stream dictionary are not part of the comparison.
+      `),
+    ),
+  }),
+  v.title('ShadingFunctionType4'),
+  v.description('A PDF PostScript calculator function (`FunctionType` 4).'),
+);
+
+const FunctionBasedShadingFunctionSchema = v.pipe(
+  v.strictObject({
+    functionType: v.literal('4'),
+    range: shadingNumbers(functionRangeDescription),
+    stream: v.pipe(
+      v.string(),
+      v.description($`
+        The decoded stream data: the PostScript calculator code including its
+        outermost braces.
+      `),
+    ),
+  }),
+  v.title('FunctionBasedShadingFunction'),
+  v.description($`
+    The PostScript calculator function (\`FunctionType\` 4) of a function-based
+    shading. Its \`Domain\` tells where the shading is displayed: it takes no
+    part in the comparison and is kept when the shading is replaced.
+  `),
+);
+
+const ShadingFunctionSchema: v.GenericSchema<ShadingFunction> = v.pipe(
+  v.union([
+    ShadingFunctionType2Schema,
+    v.pipe(
+      v.strictObject({
+        functionType: v.literal('3'),
+        domain: shadingNumbers(functionDomainDescription),
+        range: optionalShadingNumbers(functionRangeDescription),
+        functions: v.pipe(
+          v.array(v.lazy(() => ShadingFunctionSchema)),
+          v.description('`Functions`: the one-input functions to stitch.'),
+        ),
+        bounds: shadingNumbers(
+          '`Bounds`: the input values that separate the functions.',
+        ),
+        encode: shadingNumbers(
+          '`Encode`: the input range each function receives, two numbers per function.',
+        ),
+      }),
+      v.title('ShadingFunctionType3'),
+      v.description('A PDF stitching function (`FunctionType` 3).'),
+    ),
+    ShadingFunctionType4Schema,
+  ]),
+  v.title('ShadingFunction'),
+  v.description('A function that gives the colors of a shading.'),
+);
+
+const shadingCommonEntries = {
+  colorSpace: v.pipe(
+    v.picklist(['DeviceGray', 'DeviceRGB', 'DeviceCMYK']),
+    v.metadata({ typeString: '"DeviceGray" | "DeviceRGB" | "DeviceCMYK"' }),
+    v.description('`ColorSpace`: the name of a device color space.'),
+  ),
+  background: optionalShadingNumbers(
+    '`Background`: the color components of the background color.',
+  ),
+  bbox: optionalShadingNumbers(
+    '`BBox`: the left, bottom, right and top of the bounding box.',
+  ),
+  antiAlias: v.exactOptional(
+    v.pipe(v.boolean(), v.description('`AntiAlias`.')),
+  ),
+};
+
+const shadingFunctionEntry = <T>(schema: v.GenericSchema<T>) =>
+  v.pipe(
+    v.union([schema, v.array(schema)]),
+    v.description($`
+      \`Function\`: one function that outputs every color component, or an
+      array of functions that output one color component each.
+    `),
+  );
+
+const axialAndRadialEntries = {
+  domain: optionalShadingNumbers(
+    '`Domain`: the limiting values of the parametric variable.',
+  ),
+  function: shadingFunctionEntry(ShadingFunctionSchema),
+  extend: v.exactOptional(
+    v.pipe(
+      v.array(v.boolean()),
+      v.description(
+        '`Extend`: whether to extend the shading beyond its start and its end.',
+      ),
+    ),
+  ),
+};
+
+function shadingFunctionOutputCount(fn: ShadingFunction): number {
+  if (fn.functionType === '2') {
+    return (fn.c0 ?? fn.c1 ?? ['0']).length;
+  }
+  if (fn.functionType === '3') {
+    return fn.functions.length > 0
+      ? shadingFunctionOutputCount(fn.functions[0])
+      : 0;
+  }
+  return fn.range.length / 2;
+}
+
+function shadingFunctionProblems(
+  fn: ShadingFunction,
+  inputs: number,
+  at: string,
+): string[] {
+  const problems: string[] = [];
+  const outputs = shadingFunctionOutputCount(fn);
+  if (fn.domain.length !== 2 * inputs) {
+    problems.push(`${at}.domain must hold ${2 * inputs} numbers`);
+  }
+  if (fn.range !== undefined && fn.range.length !== 2 * outputs) {
+    problems.push(`${at}.range must hold two numbers per output value`);
+  }
+  if (fn.functionType === '4') {
+    return problems;
+  }
+  if (inputs !== 1) {
+    problems.push(`${at} must be a function of ${inputs} input values`);
+  }
+  if (fn.functionType === '2') {
+    if ((fn.c0 ?? ['0']).length !== (fn.c1 ?? ['1']).length) {
+      problems.push(
+        `${at}.c0 and ${at}.c1 must hold the same count of numbers`,
+      );
+    }
+    return problems;
+  }
+  if (fn.functions.length === 0) {
+    problems.push(`${at}.functions must not be empty`);
+  }
+  if (fn.bounds.length !== Math.max(fn.functions.length - 1, 0)) {
+    problems.push(
+      `${at}.bounds must hold one number fewer than ${at}.functions has functions`,
+    );
+  }
+  if (fn.encode.length !== 2 * fn.functions.length) {
+    problems.push(`${at}.encode must hold two numbers per stitched function`);
+  }
+  fn.functions.forEach((inner, index) => {
+    const innerAt = `${at}.functions[${index}]`;
+    problems.push(...shadingFunctionProblems(inner, 1, innerAt));
+    if (shadingFunctionOutputCount(inner) !== outputs) {
+      problems.push(`${innerAt} must have ${outputs} output values`);
+    }
+  });
+  return problems;
+}
+
+function shadingProblems(shading: Shading): string[] {
+  const problems: string[] = [];
+  const components = SHADING_COMPONENT_COUNTS[shading.colorSpace];
+  const expectLength = (
+    values: readonly unknown[] | undefined,
+    length: number,
+    name: string,
+  ) => {
+    if (values !== undefined && values.length !== length) {
+      problems.push(`${name} must hold ${length} values`);
+    }
+  };
+  expectLength(shading.background, components, 'background');
+  expectLength(shading.bbox, 4, 'bbox');
+  if (shading.shadingType === '1') {
+    expectLength(shading.matrix, 6, 'matrix');
+  } else {
+    expectLength(shading.domain, 2, 'domain');
+    expectLength(shading.coords, shading.shadingType === '2' ? 4 : 6, 'coords');
+    expectLength(shading.extend, 2, 'extend');
+  }
+  const isArray = Array.isArray(shading.function);
+  const at = (index: number) => (isArray ? `function[${index}]` : 'function');
+  const outputCounts =
+    shading.shadingType === '1'
+      ? [shading.function].flat().map((fn) => fn.range.length / 2)
+      : [shading.function].flat().map((fn, index) => {
+          problems.push(...shadingFunctionProblems(fn, 1, at(index)));
+          return shadingFunctionOutputCount(fn);
+        });
+  const outputsPerFunction = isArray ? 1 : components;
+  if (isArray && outputCounts.length !== components) {
+    problems.push(
+      `function must hold ${components} functions when it is an array`,
+    );
+  }
+  outputCounts.forEach((outputs, index) => {
+    if (outputs !== outputsPerFunction) {
+      problems.push(
+        `${at(index)} must have ${outputsPerFunction} output values`,
+      );
+    }
+  });
+  return problems;
+}
+
+export const ShadingSchema: v.GenericSchema<Shading> = v.pipe(
+  v.union([
+    v.pipe(
+      v.strictObject({
+        shadingType: v.literal('1'),
+        ...shadingCommonEntries,
+        matrix: optionalShadingNumbers(
+          '`Matrix`: the transformation from the domain to the target coordinate space.',
+        ),
+        function: shadingFunctionEntry(FunctionBasedShadingFunctionSchema),
+      }),
+      v.title('ShadingType1'),
+      v.description($`
+        A PDF function-based shading (\`ShadingType\` 1). Its \`Domain\` tells
+        where the shading is displayed: it takes no part in the comparison and
+        is kept when the shading is replaced.
+      `),
+    ),
+    v.pipe(
+      v.strictObject({
+        shadingType: v.literal('2'),
+        ...shadingCommonEntries,
+        coords: shadingNumbers(
+          '`Coords`: the starting and ending coordinates of the axis.',
+        ),
+        ...axialAndRadialEntries,
+      }),
+      v.title('ShadingType2'),
+      v.description('A PDF axial shading (`ShadingType` 2).'),
+    ),
+    v.pipe(
+      v.strictObject({
+        shadingType: v.literal('3'),
+        ...shadingCommonEntries,
+        coords: shadingNumbers(
+          '`Coords`: the center and radius of the starting and ending circles.',
+        ),
+        ...axialAndRadialEntries,
+      }),
+      v.title('ShadingType3'),
+      v.description('A PDF radial shading (`ShadingType` 3).'),
+    ),
+  ]),
+  v.rawCheck(({ dataset, addIssue }) => {
+    if (!dataset.typed) {
+      return;
+    }
+    for (const message of shadingProblems(dataset.value)) {
+      addIssue({ message });
+    }
+  }),
+);
+
+const ShadingSoftMaskSchema = v.pipe(
+  v.strictObject({
+    s: v.pipe(
+      v.literal('Luminosity'),
+      v.description('`S`: the subtype of the soft mask.'),
+    ),
+    group: v.strictObject({
+      colorSpace: v.pipe(
+        v.picklist(['DeviceGray', 'DeviceRGB', 'DeviceCMYK']),
+        v.metadata({
+          typeString: '"DeviceGray" | "DeviceRGB" | "DeviceCMYK"',
+        }),
+        v.description($`
+          \`CS\`: the color space of the transparency group of the soft mask,
+          in which its luminosity is computed.
+        `),
+      ),
+      isolated: v.exactOptional(
+        v.pipe(
+          v.boolean(),
+          v.description('`I`: whether the transparency group is isolated.'),
+        ),
+      ),
+      knockout: v.exactOptional(
+        v.pipe(
+          v.boolean(),
+          v.description(
+            '`K`: whether the transparency group is a knockout group.',
+          ),
+        ),
+      ),
+      shading: v.pipe(
+        ShadingSchema,
+        v.description('The shading whose luminosity gives the opacity.'),
+      ),
+    }),
+  }),
+  v.title('ShadingSoftMask'),
+  v.description($`
+    The luminosity soft mask through which the shading of a gradient with
+    opacity is painted. Its transparency group paints a second shading, whose
+    luminosity gives the opacity.
+  `),
+);
+
+export const PaintedShadingSchema: v.GenericSchema<PaintedShading> = v.pipe(
+  v.strictObject({
+    shading: v.pipe(
+      ShadingSchema,
+      v.description('The shading that gives the colors.'),
+    ),
+    softMask: v.exactOptional(ShadingSoftMaskSchema),
+  }),
+  v.title('PaintedShading'),
+  v.description($`
+    A shading as it is painted: on its own, or, for a gradient with opacity,
+    through a soft mask. The browser writes the latter as a tiling pattern
+    that sets the soft mask and paints the shading. The matrices, bounding
+    boxes, steps, resource names and content streams of the patterns and of
+    the transparency group tell where the gradient is displayed: they take no
+    part in the comparison and are kept when the gradient is replaced.
+  `),
+);
+
+function addIssueUnlessDomainIsKept(
+  source: Shading,
+  replacement: Shading,
+  at: string,
+  addIssue: (info: { message: string }) => void,
+): void {
+  if (replacement.shadingType === '1' && source.shadingType !== '1') {
+    addIssue({
+      message: `${at} can be a function-based shading only when it replaces a function-based shading, whose domain it keeps`,
+    });
+  }
+}
+
+const ShadingReplacementPairSchema: v.GenericSchema<ShadingReplacementPair> =
+  v.pipe(
+    v.strictObject({
+      source: v.pipe(
+        PaintedShadingSchema,
+        v.description($`
+          The painted shading to replace. One in the PDF matches when it has
+          the same entries with the same values: an entry that is present
+          with its default value differs from an absent entry, and a shading
+          painted through a soft mask differs from one painted on its own.
+        `),
+      ),
+      replacement: v.pipe(
+        PaintedShadingSchema,
+        v.description(
+          'The painted shading whose entries are written in place of those of the matched one.',
+        ),
+      ),
+    }),
+    v.rawCheck(({ dataset, addIssue }) => {
+      if (!dataset.typed) {
+        return;
+      }
+      const { source, replacement } = dataset.value;
+      addIssueUnlessDomainIsKept(
+        source.shading,
+        replacement.shading,
+        'replacement.shading',
+        addIssue,
+      );
+      if (source.softMask === undefined || replacement.softMask === undefined) {
+        if (source.softMask !== replacement.softMask) {
+          addIssue({
+            message:
+              'replacement must have a softMask exactly when source has one',
+          });
+        }
+        return;
+      }
+      addIssueUnlessDomainIsKept(
+        source.softMask.group.shading,
+        replacement.softMask.group.shading,
+        'replacement.softMask.group.shading',
+        addIssue,
+      );
+    }),
+    v.title('ShadingReplacementPair'),
+    v.description($`
+      A painted shading and the one that replaces it. Each property of a
+      shading holds the PDF entry of the same name, and a property that is
+      absent stands for an entry that is absent. Numbers are written as
+      decimal strings such as \`"0.5"\`, and are compared as decimal numbers.
+    `),
+  );
+
+const ReplaceShadingSchema: v.GenericSchema<ShadingReplacementPair[]> = v.pipe(
+  v.array(ShadingReplacementPairSchema),
+  v.description($`
+    Replace shadings in the output PDF, which is what CSS and SVG gradients
+    become. Each painted shading that equals the source of a pair is rewritten
+    into the replacement of the first such pair.
+    Shadings of types 1, 2 and 3 in a device color space, with functions of
+    types 2, 3 and 4, take part; other shadings are left as they are.
+    This option is experimental and may change in any release.
+  `),
+);
+
+const ShadingListOutputSchema: v.GenericSchema<string> = v.pipe(
+  ValidString,
+  v.description($`
+    Output the shadings found in the PDF to a JSON file at the specified path.
+    Each item holds a painted shading in the form of a pair source, and
+    \`inSoftMask\`, which tells whether it is used inside a soft mask.
+    This option is experimental and may change in any release.
+  `),
+);
+
 const PdfxConfigSchema = v.pipe(
   v.object({
     version: v.pipe(
@@ -640,6 +1264,8 @@ const PdfPostprocessConfigSchema = v.pipe(
         `),
       ),
       pdfx: PdfxConfigSchema,
+      experimentalReplaceShading: ReplaceShadingSchema,
+      experimentalShadingListOutput: ShadingListOutputSchema,
     }),
   ),
   v.title('PdfPostprocessConfig'),
@@ -652,6 +1278,13 @@ const PdfPostprocessConfigSchema = v.pipe(
 export type PdfPostprocessConfig = v.InferInput<
   typeof PdfPostprocessConfigSchema
 >;
+export type ParsedPdfPostprocessConfig = v.InferOutput<
+  typeof PdfPostprocessConfigSchema
+>;
+const PdfPostprocessEntrySchema: v.GenericSchema<
+  PdfPostprocessConfig,
+  ParsedPdfPostprocessConfig
+> = PdfPostprocessConfigSchema;
 
 export const OutputConfig = v.pipe(
   v.intersect([
@@ -698,7 +1331,7 @@ export const OutputConfig = v.pipe(
             This option is deprecated together with \`preflight\` and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
           `),
         ),
-        pdfPostprocess: PdfPostprocessConfigSchema,
+        pdfPostprocess: PdfPostprocessEntrySchema,
       }),
     ),
   ]),
@@ -1095,7 +1728,7 @@ export const BuildTask = v.pipe(
             This option is deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
           `),
         ),
-        pdfPostprocess: PdfPostprocessConfigSchema,
+        pdfPostprocess: PdfPostprocessEntrySchema,
         language: v.pipe(
           ValidString,
           v.description($`
