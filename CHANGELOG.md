@@ -1,5 +1,11 @@
 # @vivliostyle/cli
 
+## 11.6.2
+
+### Patch Changes
+
+- Fix WebGL content missing from PDF builds and GPU-less previews on Linux. ([#994](https://github.com/vivliostyle/vivliostyle-cli/pull/994))
+
 ## 11.6.1
 
 ### Patch Changes
