@@ -66,13 +66,14 @@ function getDeviceColorSpaceType(
 
 function convertPixmap(
   pixmap: mupdfType.Pixmap,
+  mask: mupdfType.Image | undefined,
   destination: mupdfType.ColorSpace,
   outputColorSpace: mupdfType.ColorSpace | undefined,
   mupdf: Mupdf,
 ): mupdfType.Image {
   using converted = disposable(pixmap.convertToColorSpace(destination, true));
   if (!outputColorSpace) {
-    return new mupdf.Image(converted);
+    return new mupdf.Image(converted, mask);
   }
   using output = disposable(
     new mupdf.Pixmap(
@@ -88,7 +89,7 @@ function convertPixmap(
   );
   output.setResolution(converted.getXResolution(), converted.getYResolution());
   copyPixmapSamples(converted, output);
-  return new mupdf.Image(output);
+  return new mupdf.Image(output, mask);
 }
 
 function copyPixmapSamples(
@@ -118,17 +119,19 @@ function convertImage(
   mupdf: Mupdf,
 ): mupdfType.Image {
   using source = disposable(image.toPixmap());
+  using imageMask = disposableOrNull(image.getMask());
+  const mask = imageMask ?? undefined;
   if (!inputProfile) {
-    return convertPixmap(source, destination, outputColorSpace, mupdf);
+    return convertPixmap(source, mask, destination, outputColorSpace, mupdf);
   }
 
   using sourceColorSpace = disposableOrNull(source.getColorSpace());
   if (!sourceColorSpace) {
-    return convertPixmap(source, destination, outputColorSpace, mupdf);
+    return convertPixmap(source, mask, destination, outputColorSpace, mupdf);
   }
   const deviceColorSpaceType = getDeviceColorSpaceType(sourceColorSpace, mupdf);
   if (!deviceColorSpaceType) {
-    return convertPixmap(source, destination, outputColorSpace, mupdf);
+    return convertPixmap(source, mask, destination, outputColorSpace, mupdf);
   }
 
   using inputProfileBuffer = disposable(new mupdf.Buffer(inputProfile));
@@ -155,7 +158,7 @@ function convertImage(
   );
   interpreted.setResolution(source.getXResolution(), source.getYResolution());
   copyPixmapSamples(source, interpreted);
-  return convertPixmap(interpreted, destination, outputColorSpace, mupdf);
+  return convertPixmap(interpreted, mask, destination, outputColorSpace, mupdf);
 }
 
 function createBuiltinConversionReplaceFunction(
