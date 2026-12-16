@@ -645,6 +645,30 @@ async function getFirstPageImageTransparencyState(pdf: Uint8Array): Promise<{
   doc.destroy();
   return state;
 }
+
+async function getFirstPageImageMaskPixels(
+  pdf: Uint8Array,
+): Promise<Uint8Array | null> {
+  const mupdf = await import('mupdf');
+  const doc = mupdf.PDFDocument.openDocument(
+    pdf,
+    'application/pdf',
+  ) as import('mupdf').PDFDocument;
+  const page = doc.loadPage(0);
+  const xobjects = page.getObject().resolve().get('Resources').get('XObject');
+  const { value } = findFirstImageXObject(xobjects);
+  const image = doc.loadImage(value);
+  const mask = image.getMask();
+  const pixmap = mask?.toPixmap();
+  const pixels = pixmap ? new Uint8Array(pixmap.getPixels()) : null;
+  pixmap?.destroy();
+  mask?.destroy();
+  image.destroy();
+  page.destroy();
+  doc.destroy();
+  return pixels;
+}
+
 async function getSoftMaskColorSpace(pdf: Uint8Array): Promise<string> {
   const mupdf = await import('mupdf');
   const doc = mupdf.PDFDocument.openDocument(
@@ -1825,8 +1849,68 @@ describe('replaceImages', () => {
     }
   });
 
-  it('does not inherit an external soft mask through a built-in conversion', async () => {
+  it.each([
+    {
+      colorSpace: 'DeviceGray',
+      replacement: createBuiltinGrayConversionReplacement(),
+    },
+    {
+      colorSpace: 'DeviceCMYK',
+      replacement: createBuiltinCmykConversionReplacement(),
+    },
+  ])(
+    'keeps the soft mask of the image through the built-in $colorSpace conversion',
+    async ({ colorSpace, replacement }) => {
+      const srcPdf = fs.readFileSync(path.join(fixturesDir, 'image.pdf'));
+      const maskedPdf = await replaceFirstPageImage(
+        srcPdf,
+        3,
+        1,
+        chromiumTransparentRgb,
+        chromiumTransparentAlpha,
+      );
+      const unreachableBefore = await countUnreachableObjects(maskedPdf);
+      const { pdf: destPdf } = await replaceImages(maskedPdf, {
+        replacements: [
+          {
+            source: transparentRgbPng,
+            replacement: resolveImageConversion(replacement),
+          },
+        ],
+        ifIncompatibleImagesFound: 'ignore',
+      });
+
+      expect(await getFirstPageImageMaskPixels(destPdf)).toEqual(
+        chromiumTransparentAlpha,
+      );
+      expect(await getSoftMaskColorSpace(destPdf)).toBe('DeviceGray');
+      expect(await getImageColorSpace(destPdf)).toEqual({
+        object: `/${colorSpace}`,
+        image: colorSpace,
+      });
+      expect(await countUnreachableObjects(destPdf)).toBe(unreachableBefore);
+    },
+  );
+
+  it.each([
+    {
+      name: 'a built-in conversion with an input profile',
+      createReplacement: (profile: string) =>
+        createBuiltinCmykConversionReplacement({ inputProfile: profile }),
+      colorSpace: 'DeviceCMYK',
+    },
+    {
+      name: 'an ICC conversion',
+      createReplacement: (profile: string) =>
+        createIccConversionReplacement({ outputProfile: profile }),
+      colorSpace: 'DeviceRGB',
+    },
+  ])('keeps the soft mask of the image through $name', async (testCase) => {
     const srcPdf = fs.readFileSync(path.join(fixturesDir, 'image.pdf'));
+    const profile = writeTemporaryImage(
+      'icc',
+      await getFirstImageIccProfile(srcPdf),
+    );
     const maskedPdf = await replaceFirstPageImage(
       srcPdf,
       3,
@@ -1834,29 +1918,32 @@ describe('replaceImages', () => {
       chromiumTransparentRgb,
       chromiumTransparentAlpha,
     );
-    const unreachableBefore = await countUnreachableObjects(maskedPdf);
-    const { pdf: destPdf } = await replaceImages(maskedPdf, {
-      replacements: [
-        {
-          source: transparentRgbPng,
-          replacement: resolveImageConversion(
-            createBuiltinCmykConversionReplacement(),
-          ),
-        },
-      ],
-      ifIncompatibleImagesFound: 'ignore',
-    });
 
-    expect(await getFirstPageImageTransparencyState(destPdf)).toMatchObject({
-      softMaskObjectNumber: null,
-      softMaskDimensions: null,
-      smaskInData: null,
-    });
-    expect(await getImageColorSpace(destPdf)).toEqual({
-      object: '/DeviceCMYK',
-      image: 'DeviceCMYK',
-    });
-    expect(await countUnreachableObjects(destPdf)).toBe(unreachableBefore);
+    try {
+      const { pdf: destPdf } = await replaceImages(maskedPdf, {
+        replacements: [
+          {
+            source: transparentRgbPng,
+            replacement: resolveImageConversion(
+              testCase.createReplacement(path.basename(profile)),
+              0,
+              path.dirname(profile),
+            ),
+          },
+        ],
+        ifIncompatibleImagesFound: 'ignore',
+      });
+
+      expect(await getFirstPageImageMaskPixels(destPdf)).toEqual(
+        chromiumTransparentAlpha,
+      );
+      expect(await getImageColorSpace(destPdf)).toEqual({
+        object: `/${testCase.colorSpace}`,
+        image: testCase.colorSpace,
+      });
+    } finally {
+      fs.rmSync(profile, { force: true });
+    }
   });
 
   it('converts a matching image to DeviceGray with the built-in replacement', async () => {
