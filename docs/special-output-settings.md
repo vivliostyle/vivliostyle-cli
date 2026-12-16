@@ -128,8 +128,8 @@ The available processing depends on how an element is represented in the PDF.
 
 | PDF representation | Examples in the manuscript | Supported processing |
 | --- | --- | --- |
-| Vector graphics | Text, borders, background colors, SVG vector elements | Color replacement with `cmyk` |
-| Raster graphics | Raster images placed with `img`, elements rasterized by the browser | Image replacement with `replaceImage` |
+| Vector graphics | Text, borders, background colors, SVG vector elements, outline glyphs of color fonts | Color replacement with `cmyk` |
+| Raster graphics | Raster images placed with `img`, elements rasterized by the browser, bitmap glyphs of color fonts | Image replacement with `replaceImage` |
 | Shadings | CSS and SVG gradients | Not converted |
 
 The browser may rasterize an element when effects such as filters are applied. Specifying an element's color in CSS does not guarantee that it will be eligible for color replacement.

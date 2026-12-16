@@ -66,6 +66,7 @@ interface PdfVisitContext {
   readonly processedXObjectDictionaries: Set<number>;
   readonly visitedFormsOnPage: Set<number>;
   readonly visitedXObjectDictionariesOnPage: Set<number>;
+  readonly visitedType3FontsOnPage: Set<number>;
 }
 
 async function visitNode(
@@ -182,7 +183,88 @@ function createImageXObjectNode(
   return node;
 }
 
+function collectSoftMaskGroups(resources: mupdfType.PDFObject): Set<number> {
+  const softMaskGroups = new Set<number>();
+  const graphicsStates = resources.get('ExtGState');
+  if (!graphicsStates?.isDictionary()) {
+    return softMaskGroups;
+  }
+  graphicsStates.forEach((graphicsState) => {
+    const softMask = graphicsState.get('SMask');
+    if (!softMask?.isDictionary()) {
+      return;
+    }
+    const group = softMask.get('G')?.asIndirect();
+    if (group) {
+      softMaskGroups.add(group);
+    }
+  });
+  return softMaskGroups;
+}
+
 async function visitResources(
+  context: PdfVisitContext,
+  hooks: readonly PdfEditHook[],
+  resources: mupdfType.PDFObject,
+  pageIndex: number,
+  formDepth: number,
+  ownerObjectNumber: number | undefined,
+): Promise<void> {
+  await visitXObjects(
+    context,
+    hooks,
+    resources,
+    pageIndex,
+    formDepth,
+    ownerObjectNumber,
+  );
+  await visitType3Fonts(context, hooks, resources, pageIndex, formDepth);
+}
+
+async function visitType3Fonts(
+  context: PdfVisitContext,
+  hooks: readonly PdfEditHook[],
+  resources: mupdfType.PDFObject,
+  pageIndex: number,
+  formDepth: number,
+): Promise<void> {
+  const fonts = resources.get('Font');
+  if (!fonts?.isDictionary()) {
+    return;
+  }
+  const type3Fonts: mupdfType.PDFObject[] = [];
+  fonts.forEach((font) => {
+    if (font.get('Subtype')?.toString() === '/Type3') {
+      type3Fonts.push(font);
+    }
+  });
+
+  for (const font of type3Fonts) {
+    const objectNumber = font.asIndirect() || undefined;
+    if (objectNumber && context.visitedType3FontsOnPage.has(objectNumber)) {
+      continue;
+    }
+    if (objectNumber) {
+      context.visitedType3FontsOnPage.add(objectNumber);
+    }
+    // Chromium draws a color glyph through a form or image XObject that the
+    // glyph description invokes from the font's resources.
+    // https://source.chromium.org/chromium/chromium/src/+/refs/tags/160.0.8195.19:third_party/skia/src/pdf/SkPDFFont.cpp;l=768-814
+    const glyphResources = font.get('Resources');
+    if (glyphResources?.isDictionary()) {
+      await visitResources(
+        context,
+        hooks,
+        glyphResources,
+        pageIndex,
+        formDepth,
+        objectNumber,
+      );
+    }
+  }
+}
+
+async function visitXObjects(
   context: PdfVisitContext,
   hooks: readonly PdfEditHook[],
   resources: mupdfType.PDFObject,
@@ -219,12 +301,19 @@ async function visitResources(
   xobjects.forEach((value, key) => {
     entries.push({ key, value });
   });
+  // Chromium lists the soft mask of a glyph drawn from a grayscale bitmap
+  // among the XObjects of its Type 3 font.
+  // https://source.chromium.org/chromium/chromium/src/+/refs/tags/160.0.8195.19:third_party/skia/src/pdf/SkPDFFont.cpp;l=857-879
+  const softMaskGroups = collectSoftMaskGroups(resources);
 
   for (const { key, value } of entries) {
     const subtype = value.get('Subtype')?.toString();
     if (subtype === '/Form' && value.isStream()) {
       // Use original indirect reference for stream operations (see #735)
       const objectNumber = value.asIndirect() || undefined;
+      if (objectNumber && softMaskGroups.has(objectNumber)) {
+        continue;
+      }
       if (objectNumber && context.visitedFormsOnPage.has(objectNumber)) {
         // Avoid circular references
         continue;
@@ -378,6 +467,7 @@ async function visitDocument(
     context.signal?.throwIfAborted();
     context.visitedFormsOnPage.clear();
     context.visitedXObjectDictionariesOnPage.clear();
+    context.visitedType3FontsOnPage.clear();
     using page = disposable(context.document.loadPage(pageIndex));
     const pageReference = page.getObject();
     const pageObject = pageReference.resolve();
@@ -457,6 +547,7 @@ export async function editPdf(
       processedXObjectDictionaries: new Set(),
       visitedFormsOnPage: new Set(),
       visitedXObjectDictionariesOnPage: new Set(),
+      visitedType3FontsOnPage: new Set(),
     },
     hooks,
   );
