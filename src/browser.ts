@@ -348,18 +348,34 @@ async function cleanupOutdatedBrowsers() {
     if (!fs.existsSync(browsersDir)) {
       continue;
     }
-    const entries = fs.readdirSync(browsersDir);
+    let entries: string[];
+    try {
+      entries = fs.readdirSync(browsersDir);
+    } catch (error) {
+      const thrownError = toError(error);
+      Logger.logWarn(
+        `Failed to list the installed browsers (${browsersDir}): ${thrownError}`,
+      );
+      continue;
+    }
     for (const entry of entries) {
       const entryPath = upath.join(browsersDir, entry);
-      const stat = fs.statSync(entryPath);
-      // Files that are not directories are temporary files created
-      // during downloads and should be deleted.
-      if (
-        !stat.isDirectory() ||
-        Date.now() - stat.mtimeMs > 7 * 24 * 60 * 60 * 1000
-      ) {
-        Logger.debug(`Removing outdated browser at ${entryPath}`);
-        await fs.promises.rm(entryPath, { recursive: true, force: true });
+      try {
+        const stat = fs.statSync(entryPath);
+        // Files that are not directories are temporary files created
+        // during downloads and should be deleted.
+        if (
+          !stat.isDirectory() ||
+          Date.now() - stat.mtimeMs > 7 * 24 * 60 * 60 * 1000
+        ) {
+          Logger.debug(`Removing outdated browser at ${entryPath}`);
+          await fs.promises.rm(entryPath, { recursive: true, force: true });
+        }
+      } catch (error) {
+        const thrownError = toError(error);
+        Logger.logWarn(
+          `Failed to remove the outdated browser (${entryPath}): ${thrownError}`,
+        );
       }
     }
   }
