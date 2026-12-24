@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { PDFDocument, PDFName } from 'pdf-lib';
 import { expect, it, vi } from 'vitest';
 
 import type { CmykConfig } from '../src/config/resolve.js';
@@ -259,4 +260,84 @@ it('skips image compatibility checks when CMYK processing is disabled', async ()
   expect(result.error).toBeNull();
   expect(result.written).toBe(true);
   expect(result.warnings).toEqual([]);
+});
+
+async function saveShadingAndReadColorSpace(
+  cmyk: CmykConfig | false,
+): Promise<unknown> {
+  const source = await PDFDocument.create();
+  source.addPage([200, 200]).node.set(
+    PDFName.of('Resources'),
+    source.context.obj({
+      Pattern: {
+        P1: {
+          Type: 'Pattern',
+          PatternType: 2,
+          Shading: {
+            ShadingType: 2,
+            ColorSpace: 'DeviceRGB',
+            Coords: [0, 0, 100, 0],
+            Function: {
+              FunctionType: 2,
+              Domain: [0, 1],
+              C0: [1, 1, 1],
+              C1: [0, 1, 1],
+              N: 1,
+            },
+          },
+        },
+      },
+    }),
+  );
+  fs.mkdirSync(temporaryDir, { recursive: true });
+  const output = path.join(temporaryDir, `cmyk-shading-${randomUUID()}.pdf`);
+
+  try {
+    await postProcessPDF({
+      pdf: await source.save(),
+      output,
+      preflight: undefined,
+      preflightOption: [],
+      image: '',
+      cmyk,
+      cmykMap: { '[10000,10000,10000]': { c: 0, m: 0, y: 0, k: 0 } },
+      replaceImage: [],
+    });
+    const mupdf = await import('mupdf');
+    const document = mupdf.PDFDocument.openDocument(
+      fs.readFileSync(output),
+      'application/pdf',
+    ) as import('mupdf').PDFDocument;
+    const page = document.loadPage(0);
+    const colorSpace: unknown = page
+      .getObject()
+      .get('Resources', 'Pattern', 'P1', 'Shading', 'ColorSpace')
+      .asJS();
+    page.destroy();
+    document.destroy();
+    return colorSpace;
+  } finally {
+    fs.rmSync(output, { force: true });
+  }
+}
+
+it('converts shadings with the color map and the override map', async () => {
+  const colorSpace = await saveShadingAndReadColorSpace(
+    cmykConfig({
+      overrideMap: [
+        [
+          { r: 0, g: 10000, b: 10000 },
+          { c: 10000, m: 0, y: 0, k: 0 },
+        ],
+      ],
+    }),
+  );
+
+  expect(colorSpace).toBe('DeviceCMYK');
+});
+
+it('leaves shadings unchanged when CMYK processing is disabled', async () => {
+  const colorSpace = await saveShadingAndReadColorSpace(false);
+
+  expect(colorSpace).toBe('DeviceRGB');
 });

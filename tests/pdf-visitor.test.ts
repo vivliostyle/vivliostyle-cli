@@ -297,6 +297,126 @@ describe('editPdf', () => {
     expect(visit).not.toHaveBeenCalled();
   });
 
+  it('visits the shadings of shading patterns and of Shading resources', async () => {
+    const input = await PDFDocument.create();
+    const shading = {
+      ShadingType: 2,
+      ColorSpace: 'DeviceRGB',
+      Coords: [0, 0, 1, 0],
+      Function: { FunctionType: 2, Domain: [0, 1], N: 1 },
+    };
+    const form = input.context.register(
+      input.context.stream('/Sh2 sh', {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 1, 1],
+        Resources: { Shading: { Sh2: shading } },
+      }),
+    );
+    const tilingPattern = input.context.register(
+      input.context.stream('0 0 1 1 re f', {
+        Type: 'Pattern',
+        PatternType: 1,
+        PaintType: 1,
+        TilingType: 1,
+        BBox: [0, 0, 1, 1],
+        XStep: 1,
+        YStep: 1,
+        Resources: {},
+      }),
+    );
+    input.addPage([200, 200]).node.set(
+      PDFName.of('Resources'),
+      input.context.obj({
+        XObject: { Fm1: form },
+        Shading: { Sh1: shading },
+        Pattern: {
+          P1: { Type: 'Pattern', PatternType: 2, Shading: shading },
+          P2: tilingPattern,
+        },
+      }),
+    );
+    const visited: string[] = [];
+
+    await editPdf(
+      await input.save(),
+      [
+        {
+          visit: ({ node }) => {
+            visited.push(describeNode(node));
+          },
+        },
+      ],
+      { signal },
+    );
+
+    expect(visited).toEqual([
+      'page 0: form-xobject Fm1',
+      'page 0: form at depth 1',
+      'page 0: shading Sh2',
+      'page 0: shading Sh1',
+      'page 0: shading P1',
+    ]);
+  });
+
+  it('visits a shading once when several pages use it', async () => {
+    const input = await PDFDocument.create();
+    const shading = input.context.register(
+      input.context.obj({
+        ShadingType: 2,
+        ColorSpace: 'DeviceRGB',
+        Coords: [0, 0, 1, 0],
+        Function: { FunctionType: 2, Domain: [0, 1], N: 1 },
+      }),
+    );
+    const pattern = input.context.register(
+      input.context.obj({
+        Type: 'Pattern',
+        PatternType: 2,
+        Shading: {
+          ShadingType: 2,
+          ColorSpace: 'DeviceRGB',
+          Coords: [0, 0, 1, 0],
+          Function: { FunctionType: 2, Domain: [0, 1], N: 1 },
+        },
+      }),
+    );
+    for (const name of ['first', 'second']) {
+      input.addPage([200, 200]).node.set(
+        PDFName.of('Resources'),
+        input.context.obj({
+          Shading: { [`${name}Shading`]: shading },
+          Pattern: {
+            [`${name}SharedShading`]: {
+              Type: 'Pattern',
+              PatternType: 2,
+              Shading: shading,
+            },
+            [`${name}SharedPattern`]: pattern,
+          },
+        }),
+      );
+    }
+    const visited: string[] = [];
+
+    await editPdf(
+      await input.save(),
+      [
+        {
+          visit: ({ node }) => {
+            visited.push(describeNode(node));
+          },
+        },
+      ],
+      { signal },
+    );
+
+    expect(visited).toEqual([
+      'page 0: shading firstShading',
+      'page 0: shading firstSharedPattern',
+    ]);
+  });
+
   it('stops visiting nodes after cancellation', async () => {
     const controller = new AbortController();
     const firstVisit = vi.fn<NonNullable<PdfEditHook['visit']>>(() => {

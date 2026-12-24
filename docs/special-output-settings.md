@@ -130,11 +130,22 @@ The available processing depends on how an element is represented in the PDF.
 | --- | --- | --- |
 | Vector graphics | Text, borders, background colors, SVG vector elements, outline glyphs of color fonts | Color replacement with `cmyk` |
 | Raster graphics | Raster images placed with `img`, elements rasterized by the browser, bitmap glyphs of color fonts | Image replacement with `replaceImage` |
-| Shadings | CSS and SVG gradients | Not converted |
+| Shadings | CSS and SVG gradients | Color replacement with `cmyk`, when every color is converted |
 
 The browser may rasterize an element when effects such as filters are applied. Specifying an element's color in CSS does not guarantee that it will be eligible for color replacement.
 
 Color replacement operates on RGB values in the PDF and cannot distinguish an RGB specification from a CMYK specification in the manuscript. For example, if `rgb(0 0 0)` and `device-cmyk(0 0 0 1)` are used together, RGB black processed by color replacement also becomes K100. This feature is not designed to freely mix RGB and CMYK colors.
+
+A gradient is output to the PDF as a shading, which describes a color transition with coordinates and functions. Color replacement applies to a shading that describes the transition with pairs of a start color and an end color, and takes place when every color of the shading is converted by the color map or `fallback`. A shading with a color that cannot be converted is output entirely in RGB. A replaced shading interpolates each CMYK component.
+
+The browser outputs `linear-gradient()` and `radial-gradient()` that use only opaque colors as shadings with pairs of a start color and an end color. It outputs the following gradients as shadings of another form, which color replacement does not apply to.
+
+- Repeating gradients such as `repeating-linear-gradient()`, and `conic-gradient()`
+- Gradients that contain a color with opacity or `transparent`
+
+For a gradient with an interpolation midpoint (color hint) between colors, the browser outputs a shading that contains intermediate colors it has calculated. These intermediate colors are not in the color map, so the shading is output in RGB unless `fallback` converts them.
+
+`ifUnmappedColorsFound` reports the colors that cannot be converted in a shading with pairs of a start color and an end color. The colors of a shading of another form are not checked, and such a shading is output in RGB without being reported.
 
 ### Specifying CMYK colors in CSS
 

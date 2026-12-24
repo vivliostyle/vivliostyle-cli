@@ -1,8 +1,11 @@
+import type * as mupdfType from 'mupdf';
+
 import type { CmykConfig, RGBValue } from '../config/resolve.js';
 import {
   type CmykConvertFunction,
   isValidCMYKValue,
 } from '../config/schema.js';
+import { disposable, disposableOrNull } from '../disposable.js';
 import type { CMYKValue } from '../global-viewer.js';
 import { createCmykConversionFunction } from '../image-replacement.js';
 import { Logger } from '../logger.js';
@@ -22,8 +25,12 @@ const CMYK_MAX = 10000;
 
 function createColorConverter(
   colorMap: ReadonlyMap<string, CMYKValue>,
-  fallback: CmykConvertFunction | undefined,
+  fallbackConfig: CmykConfig['fallback'],
 ): CmykConvertFunction {
+  const fallback =
+    typeof fallbackConfig === 'object'
+      ? createCmykConversionFunction(fallbackConfig)
+      : fallbackConfig;
   if (!fallback) {
     return (rgb) => colorMap.get(JSON.stringify([rgb.r, rgb.g, rgb.b])) ?? null;
   }
@@ -43,6 +50,21 @@ function createColorConverter(
     }
     return converted;
   };
+}
+
+async function convertRgb(
+  rgb: RGBValue,
+  convert: CmykConvertFunction,
+  unmappedColors: Set<string> | null,
+): Promise<CMYKValue | null> {
+  const isOutOfRange = [rgb.r, rgb.g, rgb.b].some(
+    (channel) => channel < 0 || channel > SRGB_MAX,
+  );
+  const cmyk = isOutOfRange ? null : await convert(rgb);
+  if (!cmyk) {
+    unmappedColors?.add(JSON.stringify(rgb));
+  }
+  return cmyk;
 }
 
 /**
@@ -81,16 +103,10 @@ async function convertColors(
       g: Math.round(g.value * SRGB_MAX),
       b: Math.round(b.value * SRGB_MAX),
     };
-    const isOutOfRange = [rgb.r, rgb.g, rgb.b].some(
-      (channel) => channel < 0 || channel > SRGB_MAX,
-    );
-    const cmyk = isOutOfRange ? null : await convert(rgb);
+    const cmyk = await convertRgb(rgb, convert, unmappedColors);
 
     if (!cmyk) {
       result.push(r.raw, g.raw, b.raw, token.raw);
-      if (unmappedColors !== null) {
-        unmappedColors.add(JSON.stringify(rgb));
-      }
       return;
     }
     const c = (cmyk.c / CMYK_MAX).toString();
@@ -127,22 +143,194 @@ async function convertColors(
   return result.join(' ');
 }
 
+function readRgbColor(color: mupdfType.PDFObject): RGBValue | null {
+  if (!color.isArray() || color.length !== 3) {
+    return null;
+  }
+  const channels: number[] = [];
+  for (let index = 0; index < color.length; index++) {
+    using channel = disposable(color.get(index));
+    if (!channel.isNumber()) {
+      return null;
+    }
+    channels.push(Math.round(channel.asNumber() * SRGB_MAX));
+  }
+  const [r, g, b] = channels;
+  return { r, g, b };
+}
+
+function cmykComponents(cmyk: CMYKValue): number[] {
+  return [
+    cmyk.c / CMYK_MAX,
+    cmyk.m / CMYK_MAX,
+    cmyk.y / CMYK_MAX,
+    cmyk.k / CMYK_MAX,
+  ];
+}
+
+type ShadingFunctionColors =
+  | { fn: mupdfType.PDFObject; c0: RGBValue; c1: RGBValue }
+  | { fn: mupdfType.PDFObject; stitched: ShadingFunctionColors[] };
+
+function copyDictionary(
+  document: mupdfType.PDFDocument,
+  dictionary: mupdfType.PDFObject,
+): mupdfType.PDFObject {
+  const copy = document.newDictionary();
+  dictionary.forEach((value, key) => {
+    copy.put(key, value);
+  });
+  return copy;
+}
+
+function readFunctionColors(
+  fn: mupdfType.PDFObject,
+  enclosingFunctions: ReadonlySet<number>,
+): ShadingFunctionColors | null {
+  if (!fn.isDictionary()) {
+    return null;
+  }
+  using functionType = disposable(fn.get('FunctionType'));
+  const isExponential = functionType.asNumber() === 2;
+  const isStitching = functionType.asNumber() === 3;
+  using range = disposable(fn.get('Range'));
+  if (!(isExponential || isStitching) || !range.isNull()) {
+    return null;
+  }
+
+  if (isExponential) {
+    using c0 = disposable(fn.get('C0'));
+    using c1 = disposable(fn.get('C1'));
+    const c0Color = readRgbColor(c0);
+    const c1Color = readRgbColor(c1);
+    return c0Color && c1Color ? { fn, c0: c0Color, c1: c1Color } : null;
+  }
+
+  const objectNumber = fn.asIndirect();
+  if (enclosingFunctions.has(objectNumber)) {
+    return null;
+  }
+  const enclosingStitchedFunctions = objectNumber
+    ? new Set([...enclosingFunctions, objectNumber])
+    : enclosingFunctions;
+  using functions = disposable(fn.get('Functions'));
+  if (!functions.isArray()) {
+    return null;
+  }
+  const stitched: ShadingFunctionColors[] = [];
+  for (let index = 0; index < functions.length; index++) {
+    const colors = readFunctionColors(
+      functions.get(index),
+      enclosingStitchedFunctions,
+    );
+    if (!colors) {
+      return null;
+    }
+    stitched.push(colors);
+  }
+  return { fn, stitched };
+}
+
+async function convertFunctionColors(
+  document: mupdfType.PDFDocument,
+  colors: ShadingFunctionColors,
+  convertColor: (rgb: RGBValue) => Promise<CMYKValue | null>,
+): Promise<mupdfType.PDFObject | null> {
+  if ('stitched' in colors) {
+    using convertedFunctions = disposable(document.newArray());
+    for (const stitched of colors.stitched) {
+      using convertedStitched = disposableOrNull(
+        await convertFunctionColors(document, stitched, convertColor),
+      );
+      if (convertedStitched) {
+        convertedFunctions.push(convertedStitched);
+      }
+    }
+    if (convertedFunctions.length !== colors.stitched.length) {
+      return null;
+    }
+    const converted = copyDictionary(document, colors.fn);
+    converted.put('Functions', convertedFunctions);
+    return converted;
+  }
+
+  const c0 = await convertColor(colors.c0);
+  const c1 = await convertColor(colors.c1);
+  if (!c0 || !c1) {
+    return null;
+  }
+  const converted = copyDictionary(document, colors.fn);
+  converted.put('C0', cmykComponents(c0));
+  converted.put('C1', cmykComponents(c1));
+  return converted;
+}
+
+async function convertShadingToCmyk(
+  document: mupdfType.PDFDocument,
+  shading: mupdfType.PDFObject,
+  convertColor: (rgb: RGBValue) => Promise<CMYKValue | null>,
+): Promise<void> {
+  using colorSpace = disposable(shading.get('ColorSpace'));
+  if (!colorSpace.isName() || colorSpace.asName() !== 'DeviceRGB') {
+    return;
+  }
+  using fn = disposable(shading.get('Function'));
+  const functionColors = readFunctionColors(fn, new Set());
+  using background = disposable(shading.get('Background'));
+  const backgroundColor = background.isNull()
+    ? undefined
+    : readRgbColor(background);
+  if (!functionColors || backgroundColor === null) {
+    return;
+  }
+
+  const convertedBackground =
+    backgroundColor && (await convertColor(backgroundColor));
+  using convertedFunction = disposableOrNull(
+    await convertFunctionColors(document, functionColors, convertColor),
+  );
+  if (!convertedFunction || convertedBackground === null) {
+    return;
+  }
+
+  using deviceCmyk = disposable(document.newName('DeviceCMYK'));
+  shading.put('ColorSpace', deviceCmyk);
+  shading.put('Function', convertedFunction);
+  if (convertedBackground) {
+    shading.put('Background', cmykComponents(convertedBackground));
+  }
+}
+
+/**
+ * Creates a hook that replaces RGB colors with the CMYK colors given by
+ * `colorMap` or `fallback`, and reports the colors that neither converts as
+ * `ifUnmappedColorsFound` directs.
+ *
+ * In a content stream, the hook replaces the colors that the `rg` and `RG`
+ * operators set. It converts a DeviceRGB shading to DeviceCMYK when every
+ * color of the shading is converted. The colors of a shading are its
+ * `Background` and the `C0` and `C1` of its exponential interpolation
+ * functions, which may be stitched together. A shading that has a color left
+ * unconverted is left unchanged. A shading that has a function of another type
+ * is left unchanged without its colors being reported.
+ */
 export function createCmykColorHook(
   colorMap: ReadonlyMap<string, CMYKValue>,
   fallback: CmykConfig['fallback'],
   ifUnmappedColorsFound: CmykConfig['ifUnmappedColorsFound'],
   failures: string[],
 ): PdfEditHook {
-  const convert = createColorConverter(
-    colorMap,
-    typeof fallback === 'object'
-      ? createCmykConversionFunction(fallback)
-      : fallback,
-  );
+  const convert = createColorConverter(colorMap, fallback);
   const unmappedColors =
     ifUnmappedColorsFound === 'ignore' ? null : new Set<string>();
   return {
-    async visit({ node }) {
+    async visit({ node, document }) {
+      if (node.kind === 'shading') {
+        await convertShadingToCmyk(document, node.object, (rgb) =>
+          convertRgb(rgb, convert, unmappedColors),
+        );
+        return;
+      }
       if (node.kind !== 'content-stream') {
         return;
       }

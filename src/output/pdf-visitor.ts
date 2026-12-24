@@ -36,10 +36,17 @@ export interface PdfImageXObjectNode extends PdfNodeBase {
   replaceWith(replacement: mupdfType.PDFObject): void;
 }
 
+export interface PdfShadingNode extends PdfNodeBase {
+  kind: 'shading';
+  key: string | number;
+  object: mupdfType.PDFObject;
+}
+
 export type PdfVisitNode =
   | PdfContentStreamNode
   | PdfFormXObjectNode
-  | PdfImageXObjectNode;
+  | PdfImageXObjectNode
+  | PdfShadingNode;
 
 export interface PdfDocumentHookContext {
   readonly document: mupdfType.PDFDocument;
@@ -64,6 +71,7 @@ interface PdfVisitContext {
   readonly signal?: AbortSignal;
   readonly processedForms: Set<number>;
   readonly processedXObjectDictionaries: Set<number>;
+  readonly processedShadings: Set<number>;
   readonly visitedFormsOnPage: Set<number>;
   readonly visitedXObjectDictionariesOnPage: Set<number>;
   readonly visitedType3FontsOnPage: Set<number>;
@@ -219,6 +227,67 @@ async function visitResources(
     ownerObjectNumber,
   );
   await visitType3Fonts(context, hooks, resources, pageIndex, formDepth);
+  await visitShadings(context, hooks, resources, pageIndex, formDepth);
+}
+
+async function visitShadings(
+  context: PdfVisitContext,
+  hooks: readonly PdfEditHook[],
+  resources: mupdfType.PDFObject,
+  pageIndex: number,
+  formDepth: number,
+): Promise<void> {
+  const shadings: {
+    key: string | number;
+    object: mupdfType.PDFObject;
+    sharedObjectNumber: number | undefined;
+  }[] = [];
+  const namedShadings = resources.get('Shading');
+  if (namedShadings?.isDictionary()) {
+    namedShadings.forEach((shading, key) => {
+      shadings.push({
+        key,
+        object: shading,
+        sharedObjectNumber: shading.asIndirect() || undefined,
+      });
+    });
+  }
+  const patterns = resources.get('Pattern');
+  if (patterns?.isDictionary()) {
+    patterns.forEach((pattern, key) => {
+      if (pattern.get('PatternType')?.asNumber() !== 2) {
+        return;
+      }
+      const shading = pattern.get('Shading');
+      shadings.push({
+        key,
+        object: shading,
+        sharedObjectNumber:
+          shading.asIndirect() || pattern.asIndirect() || undefined,
+      });
+    });
+  }
+
+  for (const { key, object, sharedObjectNumber } of shadings) {
+    if (!object.isDictionary()) {
+      continue;
+    }
+    if (sharedObjectNumber) {
+      if (context.processedShadings.has(sharedObjectNumber)) {
+        continue;
+      }
+      context.processedShadings.add(sharedObjectNumber);
+    }
+    await visitNode(context, hooks, {
+      kind: 'shading',
+      pageIndex,
+      origin: 'page',
+      formDepth,
+      objectNumber: object.asIndirect() || undefined,
+      key,
+      object,
+    });
+  }
 }
 
 async function visitType3Fonts(
@@ -545,6 +614,7 @@ export async function editPdf(
       signal,
       processedForms: new Set(),
       processedXObjectDictionaries: new Set(),
+      processedShadings: new Set(),
       visitedFormsOnPage: new Set(),
       visitedXObjectDictionariesOnPage: new Set(),
       visitedType3FontsOnPage: new Set(),
