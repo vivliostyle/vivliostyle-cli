@@ -351,6 +351,71 @@ describe('editPdf', () => {
     ]);
   });
 
+  it('visits a shading pattern once when Chromium reuses it on multiple pages', async () => {
+    const visited: string[] = [];
+
+    await editPdf(
+      fs.readFileSync(
+        path.join(
+          import.meta.dirname,
+          'fixtures',
+          'cmyk',
+          'repeated-gradient.pdf',
+        ),
+      ),
+      [
+        {
+          visit: ({ node }) => {
+            visited.push(describeNode(node));
+          },
+        },
+      ],
+      { signal },
+    );
+
+    expect(visited).toEqual([
+      'page 0: page-content at depth 0',
+      'page 0: shading P3',
+      'page 1: page-content at depth 0',
+    ]);
+  });
+
+  it('visits a shading once when Shading resources and a shading pattern share it', async () => {
+    const input = await PDFDocument.create();
+    const shading = input.context.register(
+      input.context.obj({
+        ShadingType: 2,
+        ColorSpace: 'DeviceRGB',
+        Coords: [0, 0, 1, 0],
+        Function: { FunctionType: 2, Domain: [0, 1], N: 1 },
+      }),
+    );
+    input.addPage([200, 200]).node.set(
+      PDFName.of('Resources'),
+      input.context.obj({
+        Shading: { Sh1: shading },
+        Pattern: {
+          P1: { Type: 'Pattern', PatternType: 2, Shading: shading },
+        },
+      }),
+    );
+    const visited: string[] = [];
+
+    await editPdf(
+      await input.save(),
+      [
+        {
+          visit: ({ node }) => {
+            visited.push(describeNode(node));
+          },
+        },
+      ],
+      { signal },
+    );
+
+    expect(visited).toEqual(['page 0: shading Sh1']);
+  });
+
   it('stops visiting nodes after cancellation', async () => {
     const controller = new AbortController();
     const firstVisit = vi.fn<NonNullable<PdfEditHook['visit']>>(() => {

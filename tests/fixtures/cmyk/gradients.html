@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>gradients</title>
+    <style>
+      @page {
+        size: 192px 96px;
+        margin: 0;
+      }
+      body {
+        margin: 0;
+      }
+      section {
+        width: 192px;
+        height: 96px;
+        break-after: page;
+      }
+      section:last-child {
+        break-after: auto;
+      }
+      img {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <section
+      id="linear"
+      style="background: linear-gradient(to right, white, cyan)"
+    ></section>
+    <section
+      id="three-stops"
+      style="background: linear-gradient(to right, white, cyan, black)"
+    ></section>
+    <section
+      id="hard-stop"
+      style="background: linear-gradient(to right, white 50%, cyan 50%)"
+    ></section>
+    <section
+      id="radial"
+      style="background: radial-gradient(white, cyan)"
+    ></section>
+    <section
+      id="four-decimal-places"
+      style="
+        background: linear-gradient(
+          to right,
+          color(srgb 0.1234 0.5678 0.9012),
+          white
+        );
+      "
+    ></section>
+    <section id="svg">
+      <img
+        src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='192' height='96'%3E%3ClinearGradient id='g'%3E%3Cstop stop-color='white'/%3E%3Cstop offset='1' stop-color='cyan'/%3E%3C/linearGradient%3E%3Crect width='192' height='96' fill='url(%23g)'/%3E%3C/svg%3E"
+        alt=""
+      />
+    </section>
+    <section
+      id="opacity"
+      style="background: linear-gradient(to right, white, cyan); opacity: 0.5"
+    ></section>
+    <section
+      id="unmapped-stop"
+      style="background: linear-gradient(to right, white, cyan, red)"
+    ></section>
+    <section id="solid-and-gradient">
+      <div style="height: 48px; background: red"></div>
+      <div
+        style="
+          height: 48px;
+          background: linear-gradient(to right, white, red);
+        "
+      ></div>
+    </section>
+    <section
+      id="color-hint"
+      style="background: linear-gradient(to right, white, 30%, cyan)"
+    ></section>
+    <section
+      id="repeating"
+      style="
+        background: repeating-linear-gradient(to right, white 0, red 20px);
+      "
+    ></section>
+    <section
+      id="conic"
+      style="background: conic-gradient(white, red)"
+    ></section>
+    <section
+      id="transparent"
+      style="background: linear-gradient(to right, transparent, red)"
+    ></section>
+  </body>
+</html>

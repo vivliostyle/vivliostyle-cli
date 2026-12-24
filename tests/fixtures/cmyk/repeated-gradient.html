@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>repeated-gradient</title>
+    <style>
+      @page {
+        size: 192px 96px;
+        margin: 0;
+      }
+      body {
+        margin: 0;
+      }
+      header {
+        position: fixed;
+        inset: 0;
+        background: linear-gradient(to right, white, cyan);
+      }
+      section {
+        height: 96px;
+      }
+      section + section {
+        break-before: page;
+      }
+    </style>
+  </head>
+  <body>
+    <header></header>
+    <section></section>
+    <section></section>
+  </body>
+</html>
