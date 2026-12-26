@@ -307,7 +307,7 @@ Relative paths in `inputProfile`, `outputProfile`, `defaultRgbProfile`, and `pdf
 
 ## Labeling the PDF as PDF/X
 
-`pdfPostprocess.pdfx` writes the identification metadata of a PDF/X conformance level and the output intent into the output PDF. `version` is `"X-4"` for PDF/X-4 or `"X-1a:2003"` for PDF/X-1a:2003, and `outputIntent` is the path to the ICC profile embedded as the output intent. It does not convert the content into content that satisfies the level. Only a document whose links are disabled and whose colors, transparency effects, and so on are set appropriately becomes PDF/X-conformant with this option. Check conformance with the preflight that the print provider specifies.
+`pdfPostprocess.pdfx` writes the identification metadata of a PDF/X conformance level and the output intent into the output PDF. `version` is `"X-4"` for PDF/X-4 or `"X-1a:2003"` for PDF/X-1a:2003, and `outputIntent` is the path to the ICC profile embedded as the output intent. Setting `pdfx` also [removes links from the PDF](#removing-links-from-the-pdf) by default. It does not convert colors, transparency effects, and so on to satisfy the level. Only a document where these are set appropriately becomes PDF/X-conformant with this option. Check conformance with the preflight that the print provider specifies.
 
 ```js
 import { defineConfig } from '@vivliostyle/cli';
@@ -326,3 +326,18 @@ The label consists of the following.
 - X-4: XMP metadata with the PDF/X identification `pdfxid:GTS_PDFXVersion`, `pdf:Trapped`, `xmpMM:DocumentID`, `xmpMM:VersionID`, `xmpMM:RenditionClass`, and the document information mirrored as `dc:title`, `dc:creator`, `dc:description`, `pdf:Keywords`, `xmp:CreatorTool`, `pdf:Producer`, `xmp:CreateDate`, `xmp:ModifyDate`, and `xmp:MetadataDate`.
 - X-1a:2003: `GTS_PDFXVersion` and `Trapped` in the document information.
 - Both levels: a `GTS_PDFX` output intent (`OutputIntents`) whose `DestOutputProfile` is the `outputIntent` profile, and a file identifier (`ID`) in the trailer.
+
+## Removing links from the PDF
+
+`pdfPostprocess.removeLinks` removes the Link annotations Chromium writes for `<a>` elements. The text and its appearance remain unchanged, and bookmarks and their destinations are kept. PDF/X does not allow Link annotations inside the printed area, so the default is `true` when `pdfx` is set and `false` otherwise.
+
+```js
+import { defineConfig } from '@vivliostyle/cli';
+
+export default defineConfig({
+  entry: ['manuscript.html'],
+  pdfPostprocess: {
+    removeLinks: true,
+  },
+});
+```

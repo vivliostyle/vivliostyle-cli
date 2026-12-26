@@ -907,6 +907,75 @@ it.each([
   ).toBe(false);
 });
 
+it('removes links by default from each output labeled as PDF/X', async () => {
+  const pdfx = {
+    version: 'X-4',
+    outputIntent: 'profiles/default.icc',
+  } as const;
+  const config = await getTaskConfig(['build'], resolveFixture('config'), {
+    entry: 'manuscript.md',
+    output: [
+      'plain.pdf',
+      { path: 'labeled.pdf', pdfPostprocess: { pdfx } },
+      {
+        path: 'labeled-with-links.pdf',
+        pdfPostprocess: { pdfx, removeLinks: false },
+      },
+      {
+        path: 'plain-without-links.pdf',
+        pdfPostprocess: { removeLinks: true },
+      },
+    ],
+  });
+
+  expect(config.outputs).toMatchObject(
+    [false, true, false, true].map((removeLinks) => ({ removeLinks })),
+  );
+});
+
+it('applies the build-level removeLinks to outputs that do not set it', async () => {
+  const pdfx = {
+    version: 'X-4',
+    outputIntent: 'profiles/default.icc',
+  } as const;
+  const config = await getTaskConfig(['build'], resolveFixture('config'), {
+    entry: 'manuscript.md',
+    pdfPostprocess: { removeLinks: false },
+    output: [
+      'plain.pdf',
+      { path: 'labeled.pdf', pdfPostprocess: { pdfx } },
+      { path: 'without-links.pdf', pdfPostprocess: { removeLinks: true } },
+    ],
+  });
+
+  expect(config.outputs).toMatchObject(
+    [false, false, true].map((removeLinks) => ({ removeLinks })),
+  );
+});
+
+it('removes links by default from the default PDF output labeled as PDF/X', async () => {
+  const config = await getTaskConfig(['build'], resolveFixture('config'), {
+    entry: 'manuscript.md',
+    pdfPostprocess: {
+      pdfx: { version: 'X-4', outputIntent: 'profiles/default.icc' },
+    },
+  });
+
+  expect(config.outputs[0]).toMatchObject({ removeLinks: true });
+});
+
+it.each(['true', 1, null, {}])(
+  'rejects an invalid removeLinks: %j',
+  (removeLinks) => {
+    expect(
+      v.safeParse(VivliostyleConfigSchema, {
+        entry: 'manuscript.md',
+        pdfPostprocess: { removeLinks },
+      }).success,
+    ).toBe(false);
+  },
+);
+
 it('resolves DefaultRGB profiles from the entry context for each output', async () => {
   const config = await getTaskConfig(['build'], resolveFixture('.'), {
     entryContext: 'config',

@@ -454,6 +454,10 @@ pdfPostprocess takes precedence.
     This is a label only: the content is neither converted nor checked, and
     conformance of the content is the author's responsibility.
 
+  - `removeLinks`: boolean  
+    Remove the Link annotations Chromium writes for `<a>` elements.
+    (default: `true` if `pdfx` is set, otherwise `false`)
+
 #### Type definition
 
 ```ts
@@ -470,6 +474,7 @@ type PdfPostprocessConfig = {
   )[];
   defaultRgbProfile?: string;
   pdfx?: PdfxConfig;
+  removeLinks?: boolean;
 };
 ```
 

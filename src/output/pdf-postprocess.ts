@@ -26,6 +26,7 @@ import {
 } from './pdf-document.js';
 import { editPdf } from './pdf-visitor.js';
 import { createPdfxHook } from './pdfx.js';
+import { createRemoveLinksHook } from './remove-links.js';
 
 export type SaveOption = Pick<
   PdfOutput,
@@ -35,6 +36,7 @@ export type SaveOption = Pick<
   | 'replaceImage'
   | 'defaultRgbProfile'
   | 'pdfx'
+  | 'removeLinks'
 > &
   Pick<ResolvedTaskConfig, 'image'> & {
     cmykMap: CmykMap;
@@ -99,6 +101,7 @@ export async function postProcessPDF({
   replaceImage: replaceImageConfig,
   defaultRgbProfile,
   pdfx,
+  removeLinks,
   signal,
 }: PostProcessOptions): Promise<void> {
   let pdf = sourcePdf;
@@ -152,6 +155,7 @@ export async function postProcessPDF({
       ? {}
       : createDefaultRgbHook(defaultRgbProfile);
   const pdfxHook = pdfx === undefined ? {} : createPdfxHook(pdfx);
+  const removeLinksHook = removeLinks ? createRemoveLinksHook() : {};
   const documentHook = createPdfDocumentHook({
     metadata:
       metadata === undefined
@@ -168,7 +172,14 @@ export async function postProcessPDF({
   );
   pdf = await editPdf(
     pdf,
-    [documentHook, cmykColorHook, defaultRgbHook, replaceImageHook, pdfxHook],
+    [
+      documentHook,
+      cmykColorHook,
+      defaultRgbHook,
+      replaceImageHook,
+      removeLinksHook,
+      pdfxHook,
+    ],
     { signal },
   );
   signal?.throwIfAborted();
