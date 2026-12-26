@@ -306,6 +306,7 @@ export interface PdfOutput {
   replaceImage: ResolvedReplaceImageConfig;
   defaultRgbProfile?: string;
   pdfx?: PdfxConfig;
+  removeLinks?: boolean;
 }
 
 export interface WebPublicationOutput {
@@ -862,6 +863,10 @@ export function resolveTaskConfig(
       );
     };
 
+    const defaultPdfx = resolvePdfxConfig(
+      config.pdfPostprocess?.pdfx,
+      entryContextDir,
+    );
     const defaultPdfOptions: Omit<PdfOutput, 'path'> = {
       format: 'pdf',
       cmyk: resolveCmykConfig(config.pdfPostprocess?.cmyk),
@@ -874,7 +879,9 @@ export function resolveTaskConfig(
             config.pdfPostprocess.defaultRgbProfile,
           )
         : undefined,
-      pdfx: resolvePdfxConfig(config.pdfPostprocess?.pdfx, entryContextDir),
+      pdfx: defaultPdfx,
+      removeLinks:
+        config.pdfPostprocess?.removeLinks ?? defaultPdfx !== undefined,
     };
     if (config.output) {
       return config.output.map((target): OutputConfig => {
@@ -898,6 +905,11 @@ export function resolveTaskConfig(
                 ? defaultPdfOptions.replaceImage
                 : resolveReplaceImageConfig(targetPp.replaceImage);
 
+            const resolvedPdfx =
+              targetPp?.pdfx === undefined
+                ? defaultPdfOptions.pdfx
+                : resolvePdfxConfig(targetPp.pdfx, entryContextDir);
+
             return {
               ...defaultPdfOptions,
               ...targetRest,
@@ -908,10 +920,11 @@ export function resolveTaskConfig(
               defaultRgbProfile: targetPp?.defaultRgbProfile
                 ? upath.resolve(entryContextDir, targetPp.defaultRgbProfile)
                 : defaultPdfOptions.defaultRgbProfile,
-              pdfx:
-                targetPp?.pdfx === undefined
-                  ? defaultPdfOptions.pdfx
-                  : resolvePdfxConfig(targetPp.pdfx, entryContextDir),
+              pdfx: resolvedPdfx,
+              removeLinks:
+                targetPp?.removeLinks ??
+                config.pdfPostprocess?.removeLinks ??
+                resolvedPdfx !== undefined,
             };
           }
           case 'epub':
