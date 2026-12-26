@@ -301,7 +301,7 @@ Vivliostyle が実装する色置換を経由しない場合、CSS の色は sRG
 
 ## PDF/X のラベル付け
 
-`pdfPostprocess.pdfx` は、PDF/X の適合レベルを識別するメタデータと出力インテントを出力 PDF に書き込みます。`version` には `"X-4"`（PDF/X-4）または `"X-1a:2003"`（PDF/X-1a:2003）を、`outputIntent` には出力インテントとして埋め込む ICC プロファイルのパスを指定します。そのレベルを満たす内容に変換する機能ではありません。この機能で PDF/X 適合になるのは、リンク無効、使用色、透明効果などを適切に設定した文書のみです。適合の成否は、入稿先が指定するプリフライトで確認してください。
+`pdfPostprocess.pdfx` は、PDF/X の適合レベルを識別するメタデータと出力インテントを出力 PDF に書き込みます。`version` には `"X-4"`（PDF/X-4）または `"X-1a:2003"`（PDF/X-1a:2003）を、`outputIntent` には出力インテントとして埋め込む ICC プロファイルのパスを指定します。`pdfx` を指定すると、既定で [PDF からのリンクの除去](#pdf-からのリンクの除去)も行います。使用色、透明効果などを、そのレベルを満たす内容に変換する機能ではありません。この機能で PDF/X 適合になるのは、使用色、透明効果などを適切に設定した文書のみです。適合の成否は、入稿先が指定するプリフライトで確認してください。
 
 ```js
 import { defineConfig } from '@vivliostyle/cli';
@@ -320,3 +320,18 @@ export default defineConfig({
 - X-4: PDF/X の識別情報 `pdfxid:GTS_PDFXVersion`、`pdf:Trapped`、`xmpMM:DocumentID`、`xmpMM:VersionID`、`xmpMM:RenditionClass`、および文書情報の写しである `dc:title`、`dc:creator`、`dc:description`、`pdf:Keywords`、`xmp:CreatorTool`、`pdf:Producer`、`xmp:CreateDate`、`xmp:ModifyDate`、`xmp:MetadataDate` を持つ XMP メタデータ。
 - X-1a:2003: 文書情報の `GTS_PDFXVersion` と `Trapped`。
 - 両レベル共通: `outputIntent` のプロファイルを `DestOutputProfile` とする `GTS_PDFX` 出力インテント（`OutputIntents`）と、トレーラのファイル識別子（`ID`）。
+
+## PDF からのリンクの除去
+
+`pdfPostprocess.removeLinks` は、Chromium が `<a>` 要素に対して書き出す Link 注釈を除去します。本文の文字や見た目は変わらず、しおりや移動先も残ります。PDF/X は印刷領域内の Link 注釈を認めないため、既定値は `pdfx` を指定した場合に `true`、それ以外では `false` です。
+
+```js
+import { defineConfig } from '@vivliostyle/cli';
+
+export default defineConfig({
+  entry: ['manuscript.html'],
+  pdfPostprocess: {
+    removeLinks: true,
+  },
+});
+```

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>shapes</title>
+    <style>
+      @page {
+        size: A5;
+      }
+    </style>
+  </head>
+  <body>
+    <p>
+      <a href="https://example.com/image"
+        ><img
+          src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2230%22%3E%3Crect width=%2240%22 height=%2230%22/%3E%3C/svg%3E"
+          alt="A picture"
+      /></a>
+    </p>
+    <p>
+      <a href="https://example.com/image-with-empty-alt"
+        ><img
+          src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2230%22%3E%3Crect width=%2240%22 height=%2230%22/%3E%3C/svg%3E"
+          alt=""
+      /></a>
+    </p>
+    <p>
+      <a href="https://example.com/image-and-text"
+        ><img
+          src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2230%22%3E%3Crect width=%2240%22 height=%2230%22/%3E%3C/svg%3E"
+          alt="A picture"
+        />
+        with text</a
+      >
+    </p>
+    <p>
+      <a href="https://example.com/block" style="display: block"
+        >A block-level link</a
+      >
+    </p>
+    <svg width="320" height="50" viewBox="0 0 320 50">
+      <a href="https://example.com/svg-shape">
+        <rect x="0" y="5" width="60" height="40" />
+      </a>
+      <a href="https://example.com/svg-a-around-text">
+        <text x="80" y="30">around text</text>
+      </a>
+      <text x="200" y="30">
+        with <a href="https://example.com/svg-a-in-text">a link</a>
+      </text>
+    </svg>
+    <p>
+      <a
+        href="https://example.com/rotated"
+        style="display: inline-block; transform: rotate(30deg)"
+        >A rotated link</a
+      >
+    </p>
+  </body>
+</html>
