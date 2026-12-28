@@ -5,7 +5,12 @@ import upath from 'upath';
 import MIMEType from 'whatwg-mimetype';
 
 import { Logger } from '../logger.js';
-import { isValidUri, toError, writeFileIfChanged } from '../util.js';
+import {
+  isValidUri,
+  pathContains,
+  toError,
+  writeFileIfChanged,
+} from '../util.js';
 import { collectCssImportSpecifiers } from './css.js';
 import {
   getAttribute,
@@ -31,6 +36,21 @@ export function getRootUrl(entryUrl: string): string {
     return DATA_URL_ORIGIN;
   }
   return new URL(/^https?:/iv.test(entryUrl) ? '/' : '.', entryUrl).href;
+}
+
+// Backslashes encoded in a URL become path separators once decoded, so a URL
+// under the root can still point outside of the output directory
+export function resolveOutputPath(
+  outputDir: string,
+  localPath: string,
+): string {
+  const outputPath = upath.join(outputDir, localPath);
+  if (!pathContains(outputDir, outputPath)) {
+    throw new Error(
+      `Refused to access a path outside of the output directory: ${localPath}`,
+    );
+  }
+  return outputPath;
 }
 
 function parseMimeType(contentType: string | undefined): MIMEType | undefined {
@@ -241,7 +261,7 @@ export class ResourceLoader {
           const { body, contentType } = await promise;
           const encodingFormat = parseMimeType(contentType)?.essence;
           const localPath = toLocalPath(url, encodingFormat);
-          writeFileIfChanged(upath.join(outputDir, localPath), body);
+          writeFileIfChanged(resolveOutputPath(outputDir, localPath), body);
           return [{ url: localPath, encodingFormat }];
         } catch (error) {
           onError(toError(error));

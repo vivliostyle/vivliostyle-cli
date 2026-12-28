@@ -45,6 +45,7 @@ import {
   getRootUrl,
   loadDocument,
   ResourceLoader,
+  resolveOutputPath,
 } from '../processor/resource-loader.js';
 import type {
   PublicationLinks,
@@ -482,10 +483,11 @@ export async function retrieveWebbookEntry({
   );
 
   return {
-    entryHtmlFile: upath.join(
+    entryHtmlFile: resolveOutputPath(
       outputDir,
-      entryHtml,
-      ...(upath.extname(entryHtml) ? [] : ['index.html']),
+      upath.extname(entryHtml)
+        ? entryHtml
+        : upath.join(entryHtml, 'index.html'),
     ),
     manifest,
   };

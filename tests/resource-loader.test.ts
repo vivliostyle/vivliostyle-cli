@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { getTitle } from '../src/processor/dom.js';
-import { ResourceLoader } from '../src/processor/resource-loader.js';
+import {
+  ResourceLoader,
+  resolveOutputPath,
+} from '../src/processor/resource-loader.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -96,4 +99,19 @@ it('keeps commas in data URLs', async () => {
     'data:text/html,<title>a,b,c</title>',
   );
   expect(getTitle(document)).toBe('a,b,c');
+});
+
+it.each(['../a.html', '..\\a.html', '/b\\..\\..\\a.html', '.'])(
+  'rejects an output path outside of the output directory: %s',
+  (localPath) => {
+    expect(() => resolveOutputPath('/work/output', localPath)).toThrow(
+      'outside of the output directory',
+    );
+  },
+);
+
+it('resolves output paths under the output directory', () => {
+  expect(resolveOutputPath('/work/output', '/a/b.html')).toBe(
+    '/work/output/a/b.html',
+  );
 });

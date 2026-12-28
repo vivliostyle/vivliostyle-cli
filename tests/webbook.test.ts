@@ -322,6 +322,23 @@ it('retrieves subresources and reports missing ones', async () => {
   ).toEqual(expected);
 });
 
+it('does not write remote resources outside of the output directory', async () => {
+  vol.fromJSON({
+    '/remote/index.html': `<!DOCTYPE html>
+      <img src="..%5C..%5C..%5Cescaped.png"><img src="a%5Cb.png">`,
+    '/remote/..\\..\\..\\escaped.png': 'image',
+    '/remote/a\\b.png': 'image',
+  });
+  await runCommand(['build', 'https://example.com/remote/', '-o', 'output'], {
+    cwd: '/work/project',
+  });
+  const written = Object.keys(vol.toJSON()).filter(
+    (v) => !v.startsWith('/remote/'),
+  );
+  expect(written).toContain('/work/project/output/remote/a/b.png');
+  expect(written.filter((v) => v.includes('escaped.png'))).toEqual([]);
+});
+
 it('generate webpub from a data URI input', async () => {
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title></title></head><body>Hi</body></html>`;
   await runCommand(
