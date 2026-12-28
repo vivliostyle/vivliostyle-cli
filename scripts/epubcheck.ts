@@ -1,13 +1,22 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import AdmZip from 'adm-zip';
 import { x } from 'tinyexec';
 import * as v from 'valibot';
 
 const rootDir = path.join(import.meta.dirname, '..');
 const fixturesDir = path.join(rootDir, 'tests/fixtures/epubcheck');
 const cliPath = path.join(rootDir, 'dist/cli.js');
+const cacheDir = path.join(rootDir, 'node_modules/.cache/epubcheck');
+
+// EXPECTED_ISSUES depends on the messages of this version
+const EPUBCHECK_VERSION = '5.4.0';
+const EPUBCHECK_SHA256 =
+  '33350c61038e71dfb3d45a76aed04bf5481e6d5500cb780f6e98db8bbd15a28c';
+const EPUBCHECK_URL = `https://github.com/w3c/epubcheck/releases/download/v${EPUBCHECK_VERSION}/epubcheck-${EPUBCHECK_VERSION}.zip`;
 
 const INVALID_ITEM_ID = [
   // https://github.com/vivliostyle/vivliostyle-cli/issues/998
@@ -72,6 +81,80 @@ async function run(command: string, args: string[], cwd: string) {
     nodeOptions: { cwd, env: { NO_COLOR: 'true' } },
   });
   return { exitCode, output: `${stdout}\n${stderr}`.trim() };
+}
+
+async function assertJavaAvailable() {
+  try {
+    // macOS has a `java` stub that only fails when no Java is installed
+    const { exitCode } = await run('java', ['-version'], rootDir);
+    if (exitCode === 0) {
+      return;
+    }
+  } catch {}
+  throw new Error(
+    [
+      'Java is required to run EPUBCheck.',
+      '  macOS:   brew install --cask temurin',
+      '  Windows: winget install EclipseAdoptium.Temurin.25.JRE',
+      '  Linux:   sudo apt-get install default-jre-headless',
+    ].join('\n'),
+  );
+}
+
+async function downloadEpubcheck() {
+  console.log(`Downloading ${EPUBCHECK_URL}`);
+  const response = await fetch(EPUBCHECK_URL);
+  if (!response.ok) {
+    throw new Error(`Unexpected response: ${response.status}`);
+  }
+  const archive = Buffer.from(await response.arrayBuffer());
+  const hash = crypto.createHash('sha256').update(archive).digest('hex');
+  if (hash !== EPUBCHECK_SHA256) {
+    throw new Error(
+      `SHA-256 mismatch: expected ${EPUBCHECK_SHA256}, got ${hash}`,
+    );
+  }
+  return archive;
+}
+
+async function resolveJarPath() {
+  if (process.env.EPUBCHECK_JAR) {
+    const jarPath = path.resolve(process.env.EPUBCHECK_JAR);
+    if (!fs.existsSync(jarPath)) {
+      throw new Error(`EPUBCHECK_JAR does not exist: ${jarPath}`);
+    }
+    return jarPath;
+  }
+
+  const installDir = path.join(cacheDir, EPUBCHECK_VERSION);
+  const cachedJarPath = path.join(installDir, 'epubcheck.jar');
+  if (fs.existsSync(cachedJarPath)) {
+    return cachedJarPath;
+  }
+
+  let archive: Buffer;
+  try {
+    archive = await downloadEpubcheck();
+  } catch (error) {
+    throw new Error(
+      'Failed to download EPUBCheck. You can also download it manually and set EPUBCHECK_JAR to the path of epubcheck.jar.',
+      { cause: error },
+    );
+  }
+  fs.mkdirSync(cacheDir, { recursive: true });
+  // Rename after the extraction so that an interrupted run does not leave an
+  // incomplete installation
+  const extractDir = fs.mkdtempSync(path.join(cacheDir, 'tmp-'));
+  try {
+    new AdmZip(archive).extractAllTo(extractDir);
+    fs.renameSync(
+      path.join(extractDir, `epubcheck-${EPUBCHECK_VERSION}`),
+      installDir,
+    );
+  } finally {
+    fs.rmSync(extractDir, { recursive: true, force: true });
+  }
+  return cachedJarPath;
 }
 
 async function checkFixture(name: string, jarPath: string, workDir: string) {
@@ -165,13 +248,6 @@ async function reportFixture(name: string, jarPath: string, workDir: string) {
 }
 
 async function main() {
-  const jarPath =
-    process.env.EPUBCHECK_JAR && path.resolve(process.env.EPUBCHECK_JAR);
-  if (!jarPath || !fs.existsSync(jarPath)) {
-    throw new Error(
-      'Set EPUBCHECK_JAR to the path of epubcheck.jar. It is available at https://github.com/w3c/epubcheck/releases',
-    );
-  }
   if (!fs.existsSync(cliPath)) {
     throw new Error('Run `pnpm build:cli` first.');
   }
@@ -188,6 +264,9 @@ async function main() {
       `Fixtures not found in ${fixturesDir}: ${unknownFixtures.join(', ')}`,
     );
   }
+
+  await assertJavaAvailable();
+  const jarPath = await resolveJarPath();
 
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-epubcheck-'));
   try {
@@ -215,4 +294,12 @@ async function main() {
   }
 }
 
-await main();
+try {
+  await main();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  if (error instanceof Error && error.cause) {
+    console.error(error.cause);
+  }
+  process.exitCode = 1;
+}
