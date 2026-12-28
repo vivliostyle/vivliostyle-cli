@@ -1579,11 +1579,11 @@ it.each([
   { config: { pressReady: false }, message: /'pressReady'.*issues\/949/v },
   {
     config: { output: { path: 'output.pdf', renderMode: 'local' } },
-    message: /'renderMode'.*issues\/823/v,
+    message: /'renderMode'.*docs\/using-container\.md/v,
   },
   {
     config: { output: [{ path: 'output.pdf', renderMode: 'docker' }] },
-    message: /'renderMode'.*issues\/823/v,
+    message: /'renderMode'.*docs\/using-container\.md/v,
   },
   {
     config: { output: [{ path: 'output.pdf', preflight: 'press-ready' }] },
@@ -1617,7 +1617,10 @@ it.each([
 });
 
 it.each([
-  { option: { renderMode: 'docker' }, message: /'renderMode'.*issues\/823/v },
+  {
+    option: { renderMode: 'docker' },
+    message: /'renderMode'.*docs\/using-container\.md/v,
+  },
   { option: { pressReady: true }, message: /'pressReady'.*issues\/949/v },
   {
     option: { preflight: 'press-ready' },
@@ -1644,6 +1647,8 @@ it('points at a removed option in the config file', async () => {
     }),
   );
   await expect(loadVivliostyleConfig({ cwd })).rejects.toMatchObject({
-    detail: expect.stringMatching(/'renderMode'.*issues\/823/v) as string,
+    detail: expect.stringMatching(
+      /'renderMode'.*docs\/using-container\.md/v,
+    ) as string,
   });
 });

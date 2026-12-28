@@ -309,7 +309,7 @@ const findRemovedOptionIssue = (
 };
 
 const RemovedRenderMode = removedOption(
-  "The 'renderMode' option has been removed. Run the Vivliostyle CLI container image directly instead. See https://github.com/vivliostyle/vivliostyle-cli/issues/823",
+  "The 'renderMode' option has been removed. Run the Vivliostyle CLI container image directly instead. See https://github.com/vivliostyle/vivliostyle-cli/blob/main/docs/using-container.md",
 );
 const removedPreflightOption = (name: string) =>
   removedOption(

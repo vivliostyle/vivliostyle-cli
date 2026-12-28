@@ -48,22 +48,7 @@ If CMYK or PDF/X is required, use the following features.
 
 ## Running in a Container
 
-The container image `ghcr.io/vivliostyle/cli` includes Vivliostyle CLI, a browser, and fonts. Running it fixes the output environment, so that the result does not depend on the OS or the fonts of the host. The following is an example with Docker. Run it in the directory that contains `vivliostyle.config.js`.
-
-```sh
-docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build
-```
-
-The arguments after the image name are passed to the `vivliostyle` command. To keep the environment fixed, replace `latest` with a specific version.
-
-Note the following points:
-
-- The container is isolated from the host environment, so you cannot use fonts installed on the host. For fonts that the image does not include, place local font files and specify them in CSS, or use web fonts such as Google Fonts.
-- Only the mounted directory (the current directory in the example above) can be referenced from the container. All files referenced in the document, such as images, must be included in it.
-- On Linux, if the container cannot write to the mounted directory or the output files are owned by another user, add `--user "$(id -u):$(id -g)"` to the options of `docker run`.
-
-> [!NOTE]
-> The `renderMode` and `image` options (`--render-mode`, `--image`), which launched the container from Vivliostyle CLI, have been removed. See [#823](https://github.com/vivliostyle/vivliostyle-cli/issues/823) for the background.
+Building with the container image `ghcr.io/vivliostyle/cli` fixes the output environment, so that the result does not depend on the OS or the fonts of the host. See [Using the Container Image](./using-container.md) for how to use it and how to migrate from the removed `renderMode` and `image` options.
 
 ## Reuse a running Chromium for local PDF builds
 
