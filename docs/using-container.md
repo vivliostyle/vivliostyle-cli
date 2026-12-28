@@ -18,6 +18,9 @@ docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build
 - `-v "$(pwd):/data"` mounts the current directory on `/data`, the working directory of the container. The output files are written to the current directory.
 - The arguments after the image name are passed to the `vivliostyle` command. All options of the `build` command are available.
 
+> [!IMPORTANT]
+> The generated `vivliostyle.config.js` imports `@vivliostyle/cli`, which is loaded from `node_modules` if the project has it. Packages installed on macOS or Windows do not work in the container, and the build fails with an error such as `Cannot find native binding`. In this case, install the dependencies in the container as described in [Using the Dependencies of the Project](#using-the-dependencies-of-the-project).
+
 You can also build without a configuration file.
 
 ```sh
@@ -162,7 +165,7 @@ docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build manuscrip
 - The configuration file, including functions such as `documentProcessor`, is also executed in the container. If it imports packages, install them as described in [Using the Dependencies of the Project](#using-the-dependencies-of-the-project).
 - Files outside the mounted directory cannot be referenced. If the publication uses files in a parent directory, mount the parent directory and specify the working directory with `-w`, e.g. `-v "$(pwd)/..:/data" -w /data/book`.
 - `localhost` refers to the container itself. To reference a server running on the host with Docker Desktop, use `host.docker.internal`.
-- If you rendered some outputs in Docker and others locally in a single build, split it into two commands and specify the output of each with `-o`.
+- If you rendered some outputs in Docker and others locally in a single build, split it into two commands and specify the output of each with `-o`. Note that `-o` replaces the whole `output` setting, including `pdfPostprocess` of each output, and applies to every task in the configuration file. If you use per-output settings or multiple tasks, split the configuration file instead and specify each file with `-c`.
 
 For the `preflight` and `pressReady` options, which also used Docker, see [Generating Print-Ready PDF](./special-output-settings.md#generating-print-ready-pdf).
 

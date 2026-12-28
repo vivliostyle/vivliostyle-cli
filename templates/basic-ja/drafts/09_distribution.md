@@ -120,6 +120,8 @@ docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build
 
 2. **ファイルアクセス**: マウントしたディレクトリ（上の例ではカレントディレクトリ）内のファイルのみアクセスできます。すべての画像やリソースがこのディレクトリ内にあることを確認してください。
 
+3. **依存パッケージ**: `vivliostyle.config.js` は `node_modules` から `@vivliostyle/cli` を読み込みます。macOSやWindowsでインストールしたパッケージはコンテナ内で動作しないため、コンテナ内でインストールしてください。手順は[プロジェクトの依存パッケージを使用する](https://github.com/vivliostyle/vivliostyle-cli/blob/main/docs/ja/using-container.md#プロジェクトの依存パッケージを使用する)を参照してください。
+
 カスタムフォントのCSS例：
 
 ```css

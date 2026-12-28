@@ -229,6 +229,8 @@ vivliostyle build index.html -o book.pdf
 docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build -o output.pdf
 ```
 
+macOSやWindowsで `node_modules` をインストールした場合は、先に[コンテナ内で依存パッケージをインストール](https://github.com/vivliostyle/vivliostyle-cli/blob/main/docs/ja/using-container.md#プロジェクトの依存パッケージを使用する)してください。
+
 これは以下のような場面で便利です：
 
 - 異なる環境間での一貫したビルド

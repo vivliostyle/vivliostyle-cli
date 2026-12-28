@@ -229,6 +229,8 @@ Run Vivliostyle CLI in a containerized environment:
 docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build -o output.pdf
 ```
 
+If you installed `node_modules` on macOS or Windows, [install the dependencies in the container](https://github.com/vivliostyle/vivliostyle-cli/blob/main/docs/using-container.md#using-the-dependencies-of-the-project) first.
+
 This is useful for:
 
 - Consistent builds across different environments

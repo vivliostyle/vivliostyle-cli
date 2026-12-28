@@ -120,6 +120,8 @@ docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build
 
 2. **File access**: Only files in the mounted directory (the current directory in the example above) are accessible. Ensure all images and resources are in this directory.
 
+3. **Dependencies**: `vivliostyle.config.js` loads `@vivliostyle/cli` from `node_modules`. Packages installed on macOS or Windows do not work in the container, so install them in the container instead. See [Using the Dependencies of the Project](https://github.com/vivliostyle/vivliostyle-cli/blob/main/docs/using-container.md#using-the-dependencies-of-the-project).
+
 Example CSS for custom fonts:
 
 ```css
