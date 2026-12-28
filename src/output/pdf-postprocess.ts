@@ -51,24 +51,19 @@ export async function postProcessPDF({
   let pdf = sourcePdf;
   signal?.throwIfAborted();
 
-  const mergedMap = new Map<string, CMYKValue>([
-    ...Object.entries(cmykMap),
-    ...(cmykConfig ? cmykConfig.overrideMap : []).map(
-      ([{ r, g, b }, cmyk]) => [JSON.stringify([r, g, b]), cmyk] as const,
-    ),
-  ]);
+  const colorMap = new Map<string, CMYKValue>(Object.entries(cmykMap));
   if (cmykConfig && cmykConfig.mapOutput) {
     const mapOutputDir = upath.dirname(cmykConfig.mapOutput);
     await fs.promises.mkdir(mapOutputDir, { recursive: true });
     await fs.promises.writeFile(
       cmykConfig.mapOutput,
-      JSON.stringify(Object.fromEntries(mergedMap), null, 2),
+      JSON.stringify(Object.fromEntries(colorMap), null, 2),
     );
     Logger.logInfo(`CMYK color map saved to ${cmykConfig.mapOutput}`);
   }
 
   const replacesColors =
-    cmykConfig && (mergedMap.size > 0 || cmykConfig.fallback !== undefined);
+    cmykConfig && (colorMap.size > 0 || cmykConfig.fallback !== undefined);
   const replacesImages = replaceImageConfig.length > 0;
   if (replacesColors && replacesImages) {
     Logger.logInfo('Converting CMYK colors and replacing images');
@@ -87,7 +82,7 @@ export async function postProcessPDF({
 
   const cmykColorHook = cmykConfig
     ? createCmykColorHook(
-        mergedMap,
+        colorMap,
         cmykConfig.fallback,
         cmykConfig ? cmykConfig.ifUnmappedColorsFound : 'ignore',
         failures,

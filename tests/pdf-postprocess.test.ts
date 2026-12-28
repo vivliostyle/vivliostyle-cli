@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest';
 
 import type { CmykConfig } from '../src/config/resolve.js';
 import type { CmykConvertFunction } from '../src/config/schema.js';
+import type { CmykMap } from '../src/global-viewer.js';
 import {
   createBuiltinCmykConversion,
   createBuiltinGrayConversion,
@@ -21,7 +22,6 @@ function cmykConfig(overrides: Partial<CmykConfig> = {}): CmykConfig {
   return {
     ifUnmappedColorsFound: 'warn',
     ifIncompatibleImagesFound: 'warn',
-    overrideMap: [],
     reserveMap: [],
     fallback: undefined,
     mapOutput: undefined,
@@ -32,6 +32,7 @@ function cmykConfig(overrides: Partial<CmykConfig> = {}): CmykConfig {
 async function runSave(
   pdf: Uint8Array,
   cmyk: CmykConfig | false,
+  cmykMap: CmykMap = {},
 ): Promise<{ error: Error | null; written: boolean; warnings: string[] }> {
   fs.mkdirSync(temporaryDir, { recursive: true });
   const output = path.join(temporaryDir, `cmyk-check-${randomUUID()}.pdf`);
@@ -43,7 +44,7 @@ async function runSave(
       pdf,
       output,
       cmyk,
-      cmykMap: {},
+      cmykMap,
       replaceImage: [],
     });
   } catch (cause) {
@@ -229,14 +230,9 @@ it('writes the color map before reporting unmapped color errors', async () => {
       cmykConfig({
         ifUnmappedColorsFound: 'error',
         ifIncompatibleImagesFound: 'ignore',
-        overrideMap: [
-          [
-            { r: 10000, g: 0, b: 0 },
-            { c: 0, m: 10000, y: 10000, k: 0 },
-          ],
-        ],
         mapOutput,
       }),
+      { '[10000,0,0]': { c: 0, m: 10000, y: 10000, k: 0 } },
     );
 
     expect(result.error?.message).toContain('RGB color(s) not mapped to CMYK');

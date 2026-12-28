@@ -289,6 +289,13 @@ const removedOptionGuidance = {
   pressReady: preflightAlternatives,
   preflight: preflightAlternatives,
   preflightOption: preflightAlternatives,
+  includeAssets: "Use 'copyAsset.includes' instead.",
+  tocTitle: "Use 'toc.title' instead.",
+  http: 'Delete it from the config, because the HTTP server is always used.',
+  warnUnmapped:
+    "Use 'ifUnmappedColorsFound' instead: 'warn' corresponds to true, and 'ignore' to false.",
+  overrideMap:
+    "Use 'fallback' instead. It applies to the colors not covered by device-cmyk() or 'reserveMap'.",
 };
 
 const rejectRemovedOption = () => false;
@@ -429,16 +436,8 @@ const CmykFallbackSchema: v.GenericSchema<
 const CmykConfigSchema = v.pipe(
   v.partial(
     v.object({
-      /** @deprecated */
-      overrideMap: v.pipe(
-        v.array(CmykMapEntrySchema),
-        v.metadata({ deprecated: true }),
-        v.description($`
-          Use fallback instead.
-          Each entry is a tuple of [rgb, {c, m, y, k}] that overrides the color mapping.
-          RGB can be an object {r, g, b} with integers (0-10000) or a hex color string (e.g. "#ff0000").
-        `),
-      ),
+      /** @hidden */
+      overrideMap: RemovedOption('overrideMap'),
       fallback: CmykFallbackSchema,
       reserveMap: v.pipe(
         v.array(CmykMapEntrySchema),
@@ -448,16 +447,8 @@ const CmykConfigSchema = v.pipe(
           RGB can be an object {r, g, b} with integers (0-10000) or a hex color string (e.g. "#ff0000").
         `),
       ),
-      /** @deprecated */
-      warnUnmapped: v.pipe(
-        v.boolean(),
-        v.metadata({ deprecated: true }),
-        v.description($`
-          Use \`ifUnmappedColorsFound\` instead.
-          \`true\` corresponds to \`"warn"\` and \`false\` to \`"ignore"\`.
-          When both are specified, \`ifUnmappedColorsFound\` takes precedence.
-        `),
-      ),
+      /** @hidden */
+      warnUnmapped: RemovedOption('warnUnmapped'),
       ifUnmappedColorsFound: v.pipe(
         v.picklist(['warn', 'error', 'ignore']),
         v.metadata({ typeString: '"warn" | "error" | "ignore"' }),
@@ -1064,15 +1055,8 @@ export const BuildTask = v.pipe(
             Directory where intermediate files (e.g., manuscript HTMLs, publication.json) are saved. (default: \`.vivliostyle\`)
           `),
         ),
-        /** @deprecated */
-        includeAssets: v.pipe(
-          v.union([v.array(ValidString), ValidString]),
-          v.transform((input) => [input].flat()),
-          v.metadata({ deprecated: true }),
-          v.description($`
-            Use \`copyAsset.includes\` instead.
-          `),
-        ),
+        /** @hidden */
+        includeAssets: RemovedOption('includeAssets'),
         copyAsset: v.pipe(
           v.union([CopyAssetConfig]),
           v.description($`
@@ -1117,14 +1101,8 @@ export const BuildTask = v.pipe(
             Options for Table of Contents (ToC) documents.
           `),
         ),
-        /** @deprecated */
-        tocTitle: v.pipe(
-          ValidString,
-          v.metadata({ deprecated: true }),
-          v.description($`
-            Use \`toc.title\` instead
-          `),
-        ),
+        /** @hidden */
+        tocTitle: RemovedOption('tocTitle'),
         cover: v.pipe(
           v.union([CoverConfig, ValidString]),
           v.transform((input) =>
@@ -1155,14 +1133,8 @@ export const BuildTask = v.pipe(
             Options for CSS processing.
           `),
         ),
-        /** @deprecated */
-        http: v.pipe(
-          v.boolean(),
-          v.metadata({ deprecated: true }),
-          v.description($`
-            This option is enabled by default, and the file protocol is no longer supported.
-          `),
-        ),
+        /** @hidden */
+        http: RemovedOption('http'),
         viewer: v.pipe(
           ValidString,
           v.description($`

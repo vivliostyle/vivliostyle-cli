@@ -2,7 +2,7 @@ import * as v from 'valibot';
 import * as vite from 'vite';
 
 import { setupConfigFromFlags } from './commands/cli-flags.js';
-import { loadVivliostyleConfig, warnDeprecatedConfig } from './config/load.js';
+import { loadVivliostyleConfig } from './config/load.js';
 import { mergeInlineConfig } from './config/merge.js';
 import { resolveTaskConfig } from './config/resolve.js';
 import { VivliostyleInlineConfig } from './config/schema.js';
@@ -31,7 +31,6 @@ export async function createVitePlugin(
   const vivliostyleConfig =
     (await loadVivliostyleConfig(parsedInlineConfig)) ??
     setupConfigFromFlags(parsedInlineConfig);
-  warnDeprecatedConfig(vivliostyleConfig, parsedInlineConfig);
   const { tasks, inlineOptions } = mergeInlineConfig(
     vivliostyleConfig,
     parsedInlineConfig,

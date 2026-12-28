@@ -6,7 +6,6 @@ import upath from 'upath';
 import * as v from 'valibot';
 
 import { CLI_PACKAGE_NAME } from '../constants.js';
-import { Logger } from '../logger.js';
 import {
   cwd as defaultRoot,
   DetailError,
@@ -17,7 +16,6 @@ import {
 import {
   type InlineOptions,
   type ParsedVivliostyleConfigSchema,
-  type ParsedVivliostyleInlineConfig,
   VivliostyleConfigSchema,
 } from './schema.js';
 
@@ -140,58 +138,4 @@ export async function loadVivliostyleConfig({
     `Validation of vivliostyle config failed. Please check the schema: ${config}`,
     errorString,
   );
-}
-
-export function warnDeprecatedConfig(
-  config: ParsedVivliostyleConfigSchema,
-  inlineOptions: Pick<ParsedVivliostyleInlineConfig, 'cmyk'> = {},
-): void {
-  /* oxlint-disable typescript/no-deprecated -- This function intentionally inspects deprecated config fields to emit migration warnings */
-  if (config.tasks.some((task) => task.includeAssets)) {
-    Logger.logWarn(
-      "'includeAssets' property of Vivliostyle config was deprecated and will be removed in a future release. Please use 'copyAsset.includes' property instead.",
-    );
-  }
-
-  if (config.tasks.some((task) => task.tocTitle)) {
-    Logger.logWarn(
-      "'tocTitle' property of Vivliostyle config was deprecated and will be removed in a future release. Please use 'toc.title' property instead.",
-    );
-  }
-
-  if (config.tasks.some((task) => task.http)) {
-    Logger.logWarn(
-      "'http' property of Vivliostyle config was deprecated and will be removed in a future release. This option is enabled by default, and the file protocol is no longer supported.",
-    );
-  }
-
-  const cmykOptions = [
-    inlineOptions.cmyk,
-    config.inlineOptions.cmyk,
-    ...config.tasks.flatMap((task) => [
-      task.pdfPostprocess?.cmyk,
-      ...(task.output
-        ? [task.output].flat().map((o) => o.pdfPostprocess?.cmyk)
-        : []),
-    ]),
-  ];
-  if (
-    cmykOptions.some(
-      (cmyk) => typeof cmyk === 'object' && cmyk.warnUnmapped !== undefined,
-    )
-  ) {
-    Logger.logWarn(
-      "'warnUnmapped' property of cmyk configuration was deprecated and will be removed in a future release. Please use 'ifUnmappedColorsFound' property instead.",
-    );
-  }
-  if (
-    cmykOptions.some(
-      (cmyk) => typeof cmyk === 'object' && cmyk.overrideMap !== undefined,
-    )
-  ) {
-    Logger.logWarn(
-      "'overrideMap' property of cmyk configuration was deprecated and will be removed in a future release. Please use 'fallback' property instead.",
-    );
-  }
-  /* oxlint-enable typescript/no-deprecated */
 }

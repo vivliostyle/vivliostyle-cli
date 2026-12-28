@@ -54,9 +54,6 @@ type VivliostyleConfigSchema =
   - `workspaceDir`: string  
     Directory where intermediate files (e.g., manuscript HTMLs, publication.json) are saved. (default: `.vivliostyle`)
 
-  - ~~`includeAssets`~~ _Deprecated_  
-    Use `copyAsset.includes` instead.
-
   - `copyAsset`: [CopyAssetConfig](#copyassetconfig)  
     Options for asset files to be copied when exporting output.
 
@@ -79,9 +76,6 @@ type VivliostyleConfigSchema =
   - `toc`: [TocConfig](#tocconfig) | boolean | string  
     Options for Table of Contents (ToC) documents.
 
-  - ~~`tocTitle`~~ _Deprecated_  
-    Use `toc.title` instead
-
   - `cover`: [CoverConfig](#coverconfig) | string  
     Options for cover images and cover page documents.
 
@@ -99,9 +93,6 @@ type VivliostyleConfigSchema =
 
   - `css`: [CssConfig](#cssconfig)  
     Options for CSS processing.
-
-  - ~~`http`~~ _Deprecated_  
-    This option is enabled by default, and the file protocol is no longer supported.
 
   - `viewer`: string  
     URL of a custom viewer to display content instead of the default Vivliostyle CLI viewer.
@@ -165,14 +156,12 @@ type BuildTask = {
     | OutputConfig
     | string;
   workspaceDir?: string;
-  includeAssets?: string[] | string;
   copyAsset?: CopyAssetConfig;
   size?: string;
   pdfPostprocess?: PdfPostprocessConfig;
   language?: string;
   readingProgression?: "ltr" | "rtl";
   toc?: TocConfig | boolean | string;
-  tocTitle?: string;
   cover?: CoverConfig | string;
   timeout?: number;
   documentProcessor?: (
@@ -184,7 +173,6 @@ type BuildTask = {
   ) => import("@vivliostyle/vfm").Metadata;
   vfm?: VfmConfig;
   css?: CssConfig;
-  http?: boolean;
   viewer?: string;
   viewerParam?: string;
   browser?: string;
@@ -437,11 +425,6 @@ type PdfPostprocessConfig = {
 
 - `CmykConfig`
 
-  - ~~`overrideMap`~~ _Deprecated_  
-    Use fallback instead.
-    Each entry is a tuple of [rgb, {c, m, y, k}] that overrides the color mapping.
-    RGB can be an object {r, g, b} with integers (0-10000) or a hex color string (e.g. "#ff0000").
-
   - `fallback`: import("@vivliostyle/cli").CmykConvertFunction | [CmykConversion](#cmykconversion)  
     Conversion applied to RGB colors not covered by the regular mapping.
     Accepts a custom function or a color conversion created by a fallback factory.
@@ -453,11 +436,6 @@ type PdfPostprocessConfig = {
     Pre-register RGB to CMYK color mappings for use in SVG or other non-CSS contexts.
     Each entry is a tuple of [rgb, {c, m, y, k}].
     RGB can be an object {r, g, b} with integers (0-10000) or a hex color string (e.g. "#ff0000").
-
-  - ~~`warnUnmapped`~~ _Deprecated_  
-    Use `ifUnmappedColorsFound` instead.
-    `true` corresponds to `"warn"` and `false` to `"ignore"`.
-    When both are specified, `ifUnmappedColorsFound` takes precedence.
 
   - `ifUnmappedColorsFound`: "warn" | "error" | "ignore"  
     What to do when RGB colors not mapped to CMYK are encountered:
@@ -476,12 +454,10 @@ type PdfPostprocessConfig = {
 
 ```ts
 type CmykConfig = {
-  overrideMap?: "{tuple(Array)}"[];
   fallback?:
     | import("@vivliostyle/cli").CmykConvertFunction
     | CmykConversion;
   reserveMap?: "{tuple(Array)}"[];
-  warnUnmapped?: boolean;
   ifUnmappedColorsFound?:
     | "warn"
     | "error"

@@ -6,7 +6,7 @@ import { type PreviewServer, build as viteBuild } from 'vite';
 import { cyan } from 'yoctocolors';
 
 import { setupConfigFromFlags } from '../commands/cli-flags.js';
-import { loadVivliostyleConfig, warnDeprecatedConfig } from '../config/load.js';
+import { loadVivliostyleConfig } from '../config/load.js';
 import { mergeConfig, mergeInlineConfig } from '../config/merge.js';
 import { isWebPubConfig, resolveTaskConfig } from '../config/resolve.js';
 import type { ParsedVivliostyleInlineConfig } from '../config/schema.js';
@@ -27,7 +27,6 @@ export async function build(
   let vivliostyleConfig =
     (await loadVivliostyleConfig(inlineConfig)) ??
     setupConfigFromFlags(inlineConfig);
-  warnDeprecatedConfig(vivliostyleConfig, inlineConfig);
   vivliostyleConfig = mergeInlineConfig(vivliostyleConfig, {
     ...inlineConfig,
     quick: false,
