@@ -54,7 +54,7 @@ RUN cp --archive /tmp/vs-src /tmp/vs-build \
   && pnpm install --prod --ignore-scripts \
   && mkdir /opt/vivliostyle-cli \
   && cd /opt/vivliostyle-cli \
-  && cp --archive /tmp/vs-src/package.json /tmp/vs-build/dist /tmp/vs-deps/node_modules . \
+  && cp --archive /tmp/vs-src/package.json /tmp/vs-src/LICENSE /tmp/vs-build/dist /tmp/vs-deps/node_modules . \
   # Keep only runtime JavaScript and license files
   && find dist node_modules -type f \
     \( -name '*.map' -o -name '*.ts' -o -name '*.d.mts' -o -name '*.d.cts' \
