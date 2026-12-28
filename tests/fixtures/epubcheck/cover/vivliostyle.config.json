@@ -1,0 +1,11 @@
+{
+  "title": "EPUBCheck fixture",
+  "author": "Vivliostyle",
+  "language": "en",
+  "entry": "manuscript.md",
+  "toc": true,
+  "cover": {
+    "src": "cover.png",
+    "name": "Cover image"
+  }
+}
