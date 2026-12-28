@@ -56,7 +56,7 @@ async function buildEpub(name: string, workDir: string) {
 
 async function runEpubcheck(epubPath: string, workDir: string) {
   const reportPath = path.join(workDir, 'report.json');
-  const { stderr } = await x('java', [
+  const { exitCode, stderr } = await x('java', [
     // EPUBCheck reports valid images as corrupted (PKG-021) when the default
     // temporary directory is not writable
     `-Djava.io.tmpdir=${workDir}`,
@@ -68,15 +68,18 @@ async function runEpubcheck(epubPath: string, workDir: string) {
     reportPath,
     epubPath,
   ]);
-  // The exit code is also non-zero when the EPUB has errors, so only a missing
-  // report tells that EPUBCheck itself failed
-  if (!fs.existsSync(reportPath)) {
+  const report = fs.existsSync(reportPath)
+    ? v.parse(EpubcheckReport, JSON.parse(fs.readFileSync(reportPath, 'utf8')))
+    : undefined;
+  // The exit code is non-zero both when the EPUB has errors and when EPUBCheck
+  // itself fails, and a report without errors can be written in the latter case
+  const hasErrors = report?.messages.some(({ severity }) =>
+    ['FATAL', 'ERROR'].includes(severity),
+  );
+  if (!report || (exitCode !== 0 && !hasErrors)) {
     throw new Error(`Failed to run EPUBCheck\n${stderr}`);
   }
-  return v.parse(
-    EpubcheckReport,
-    JSON.parse(fs.readFileSync(reportPath, 'utf8')),
-  );
+  return report;
 }
 
 /** Builds a fixture and returns its issues, one per file and message. */
