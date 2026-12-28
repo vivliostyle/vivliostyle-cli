@@ -8,12 +8,6 @@ const issue = (id: string, path: string, message: string): Issue => ({
   message: expect.stringContaining(message),
 });
 
-// https://github.com/vivliostyle/vivliostyle-cli/issues/998
-const invalidItemIds = [
-  issue('RSC-005', 'EPUB/content.opf', 'attribute "id" is invalid'),
-  issue('RSC-005', 'EPUB/content.opf', 'attribute "idref" is invalid'),
-];
-
 // The listed issues are known defects of the output. Remove them once fixed.
 it.concurrent.for<{ name: string; issues: Issue[] }>([
   { name: 'single-html', issues: [] },
@@ -22,17 +16,14 @@ it.concurrent.for<{ name: string; issues: Issue[] }>([
   { name: 'cover', issues: [] },
   { name: 'rtl', issues: [] },
   { name: 'webpub-page-list', issues: [] },
-  { name: 'filename-leading-digit', issues: invalidItemIds },
+  { name: 'filename-leading-digit', issues: [] },
   {
     name: 'filename-special-chars',
-    issues: [
-      ...invalidItemIds,
-      // The href of the theme stylesheet is not percent-encoded
-      ...['%E6%97%A5%E6%9C%AC%E8%AA%9E', '-hyphen', 'with%20space%25'].map(
-        (file) =>
-          issue('RSC-020', `EPUB/${file}.xhtml`, '"my theme%.css" is not a'),
-      ),
-    ],
+    // The href of the theme stylesheet is not percent-encoded
+    issues: ['%E6%97%A5%E6%9C%AC%E8%AA%9E', '-hyphen', 'with%20space%25'].map(
+      (file) =>
+        issue('RSC-020', `EPUB/${file}.xhtml`, '"my theme%.css" is not a'),
+    ),
   },
   {
     name: 'html-embedded-content',
