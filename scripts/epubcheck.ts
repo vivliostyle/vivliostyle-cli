@@ -12,7 +12,14 @@ const fixturesDir = path.join(rootDir, 'tests/fixtures/epubcheck');
 const cliPath = path.join(rootDir, 'dist/cli.js');
 const cacheDir = path.join(rootDir, 'node_modules/.cache/epubcheck');
 
-// EXPECTED_ISSUES depends on the messages of this version
+// To update EPUBCheck:
+// 1. Set EPUBCHECK_VERSION to a version listed in
+//    https://github.com/w3c/epubcheck/releases
+// 2. Set EPUBCHECK_SHA256 to the digest of its zip file, which is shown on the
+//    release page and is also available with:
+//    gh api repos/w3c/epubcheck/releases/tags/v<version> --jq '.assets[].digest'
+// 3. Run `pnpm test:epubcheck` and update EXPECTED_ISSUES if needed, because
+//    the checks and the wording of the messages can change between versions
 const EPUBCHECK_VERSION = '5.4.0';
 const EPUBCHECK_SHA256 =
   '33350c61038e71dfb3d45a76aed04bf5481e6d5500cb780f6e98db8bbd15a28c';
