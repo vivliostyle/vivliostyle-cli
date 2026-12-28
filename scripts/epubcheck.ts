@@ -91,14 +91,7 @@ async function assertJavaAvailable() {
       return;
     }
   } catch {}
-  throw new Error(
-    [
-      'Java is required to run EPUBCheck.',
-      '  macOS:   brew install --cask temurin',
-      '  Windows: winget install EclipseAdoptium.Temurin.25.JRE',
-      '  Linux:   sudo apt-get install default-jre-headless',
-    ].join('\n'),
-  );
+  throw new Error('Java is required to run EPUBCheck.');
 }
 
 async function downloadEpubcheck() {
