@@ -616,7 +616,8 @@ function buildEpubPackageDocument({
 
   const itemIdMap = new Map<string, string>();
   manifestItems.forEach(({ href }) => {
-    itemIdMap.set(href, slugger.slug(href));
+    // XML names cannot start with a digit or a hyphen, but file names can
+    itemIdMap.set(href, slugger.slug(`item-${href}`));
   });
 
   const builder = new XMLBuilder({
