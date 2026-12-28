@@ -36,15 +36,23 @@ vivliostyle build webpub/publication.json -o pdfbook.pdf
 
 ## Generating Print-Ready PDF
 
-Check the requirements of your print provider first. If it accepts RGB files, submitting the regular PDF output may be the better choice, especially for small print runs.
+In the PDF that Vivliostyle CLI normally outputs, colors are recorded in RGB (combinations of red, green, and blue light), which is meant for screens. Commercial printing, on the other hand, generally expresses colors in CMYK (cyan, magenta, yellow, and black inks). A PDF submitted to a print provider may therefore have to meet different requirements from a PDF for reading on screen.
 
-If CMYK or PDF/X is required, use the following features.
+The settings you need depend on the PDF format that the print provider accepts. Check its submission guidelines first.
 
-- [CMYK](#cmyk): outputs the CMYK colors specified in the manuscript, and converts the remaining RGB colors and images.
-- [Labeling the PDF as PDF/X](#labeling-the-pdf-as-pdfx): writes the PDF/X identification metadata and the output intent. It does not convert the content.
+If it accepts RGB PDF files, no additional settings are required. You can submit the regular PDF as is, and the print provider converts it to CMYK.
 
-> [!NOTE]
-> The `preflight`, `preflightOption`, and `pressReady` options (`--preflight`, `--preflight-option`, `--press-ready`), which converted the output to PDF/X-1a with press-ready, have been removed. The features above are not drop-in replacements: colors and images must be set up as described in each section. See [#949](https://github.com/vivliostyle/vivliostyle-cli/issues/949) for the background.
+If it requires a CMYK PDF, follow [CMYK](#cmyk) to make the colors and images CMYK. If it requires PDF/X, make the colors, images, and other content meet the requirements of PDF/X, and then set up [Labeling the PDF as PDF/X](#labeling-the-pdf-as-pdfx).
+
+PDF/X is an international standard that defines the requirements for PDF files used in printing. It has several variants, such as PDF/X-1a and PDF/X-4, which differ in the colors and effects they allow.
+
+Enabling either feature does not by itself make the PDF suitable for submission. For CMYK, you need to specify the CMYK values of the colors you use and how to convert images. Labeling the PDF as PDF/X only writes the information that identifies the file as PDF/X, and does not convert the content. Before submission, check the PDF in the way your print provider specifies.
+
+### If You Used the `preflight` Option
+
+v11 and earlier had the `preflight`, `preflightOption`, and `pressReady` options (`--preflight`, `--preflight-option`, `--press-ready`), which converted the output PDF to PDF/X-1a with an external tool, [press-ready](https://github.com/vibranthq/press-ready). They were removed in v12, so remove them from your configuration file and commands.
+
+If you need CMYK or PDF/X, migrate to the features above. Unlike the removed options, they do not convert the whole PDF automatically, so you need to review the settings for colors and images. See [#949](https://github.com/vivliostyle/vivliostyle-cli/issues/949) for the background.
 
 ## Running in a Container
 

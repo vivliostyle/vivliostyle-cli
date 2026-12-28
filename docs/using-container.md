@@ -4,6 +4,8 @@ The container image `ghcr.io/vivliostyle/cli` includes Vivliostyle CLI, Node.js,
 
 This page uses Docker. [Install Docker](https://docs.docker.com/get-started/get-docker/) in advance.
 
+If you used `renderMode: docker` in v11 or earlier, see also [Migrating from `renderMode: docker`](#migrating-from-rendermode-docker).
+
 ## Building a Publication
 
 Run the following command in the directory that contains `vivliostyle.config.js`.
@@ -22,18 +24,13 @@ You can also build without a configuration file.
 docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build manuscript.md -s A4 -o output.pdf
 ```
 
-`$(pwd)` works in shells such as bash and zsh. On Windows, replace the `-v` option as follows.
+`$(pwd)` works in shells such as bash and zsh. On Windows, replace the `$(pwd)` part of the `-v` option: specify `-v "${PWD}:/data"` in PowerShell, or `-v "%cd%:/data"` in Command Prompt.
 
-| Shell | Option |
-| --- | --- |
-| PowerShell | `-v "${PWD}:/data"` |
-| Command Prompt | `-v "%cd%:/data"` |
+## Choosing an Image
 
-The `preview` command opens a browser window, which requires forwarding the display of the container to the host. This page does not cover it. Run `preview` with Vivliostyle CLI installed on the host.
+### Tags
 
-## Choosing a Tag
-
-The tag of the image corresponds to the version of Vivliostyle CLI.
+The tag of the image corresponds to the version of Vivliostyle CLI. The version of the bundled browser also depends on it. To always get the same result, specify the version explicitly, such as `12.0.0`.
 
 | Tag | Version |
 | --- | --- |
@@ -42,7 +39,7 @@ The tag of the image corresponds to the version of Vivliostyle CLI.
 | `12` | The latest 12.x |
 | `latest` | The latest release |
 
-The bundled browser also changes with the version. To keep getting the same result, specify the full version such as `12.0.0`. Docker does not check for updates of an image that it has already downloaded; run `docker pull` to update tags such as `latest`.
+Docker does not check for updates of an image that it has already downloaded; run `docker pull` to update tags such as `latest`.
 
 ### Slim Image
 
@@ -56,30 +53,22 @@ Each tag has a slim variant with the `-slim` suffix, such as `12.0.0-slim` and `
 
 Use the slim image if the project provides all the fonts it uses. Characters without a font are rendered as boxes, and the build does not fail, so check the output when you switch to it. See [Fonts](#fonts) for how to provide fonts. If you are unsure, use the standard image.
 
-## Migrating from `renderMode: docker`
+## Fonts
 
-The `renderMode` and `image` options were removed in v12. See [#823](https://github.com/vivliostyle/vivliostyle-cli/issues/823) for the background. Remove them from the configuration file and use `docker run` instead.
+Fonts installed on the host are not available in the container. The standard image includes the Noto fonts, and the names of major Japanese fonts such as Hiragino Mincho ProN and Yu Gothic are replaced with Noto Serif CJK JP or Noto Sans CJK JP. To use other fonts, place the font files in the project and specify them with `@font-face`, or use web fonts.
 
-| Before | After |
-| --- | --- |
-| `renderMode: 'docker'`, `--render-mode docker` | Run `build` with `docker run` |
-| `renderMode: 'local'`, `--render-mode local` | Remove the option |
-| `image: 'ghcr.io/vivliostyle/cli:12.0.0'`, `--image` | Specify the image in the `docker run` command |
-
-For example, `vivliostyle build manuscript.md --render-mode docker -o output.pdf` becomes the following.
-
-```sh
-docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build manuscript.md -o output.pdf
+```css
+@font-face {
+  font-family: 'My Font';
+  src: url('./fonts/MyFont.woff2') format('woff2');
+}
 ```
 
-`renderMode: docker` rendered only the PDF in the container and did the rest on the host. With `docker run`, the whole build runs in the container, which makes the following differences.
+The slim image includes no fonts for text and does not replace font names, so provide every font that the publication uses, including the fonts for code blocks and symbols. Instead of `@font-face`, you can also mount a directory of font files on a directory under `/usr/share/fonts` and refer to the fonts by name.
 
-- The configuration file, including functions such as `documentProcessor`, is also executed in the container. If it imports packages, install them as described in [Using the Dependencies of the Project](#using-the-dependencies-of-the-project).
-- Files outside the mounted directory cannot be referenced. If the publication uses files in a parent directory, mount the parent directory and specify the working directory with `-w`, e.g. `-v "$(pwd)/..:/data" -w /data/book`.
-- `localhost` refers to the container itself. To reference a server running on the host with Docker Desktop, use `host.docker.internal`.
-- If you rendered some outputs in Docker and others locally in a single build, split it into two commands and specify the output of each with `-o`.
-
-For the `preflight` and `pressReady` options, which also used Docker, see [Generating Print-Ready PDF](./special-output-settings.md#generating-print-ready-pdf).
+```sh
+docker run --rm -v "$(pwd):/data" -v "$(pwd)/fonts:/usr/share/fonts/mounted:ro" ghcr.io/vivliostyle/cli:latest-slim build
+```
 
 ## Using the Dependencies of the Project
 
@@ -110,43 +99,6 @@ services:
 docker compose run --rm vivliostyle build
 ```
 
-## Notes
-
-### Fonts
-
-Fonts installed on the host are not available in the container. The standard image includes the Noto fonts, and the names of major Japanese fonts such as Hiragino Mincho ProN and Yu Gothic are replaced with Noto Serif CJK JP or Noto Sans CJK JP. To use other fonts, place the font files in the project and specify them with `@font-face`, or use web fonts.
-
-```css
-@font-face {
-  font-family: 'My Font';
-  src: url('./fonts/MyFont.woff2') format('woff2');
-}
-```
-
-The slim image includes no fonts for text and does not replace font names, so provide every font that the publication uses, including the fonts for code blocks and symbols. Instead of `@font-face`, you can also mount a directory of font files on a directory under `/usr/share/fonts` and refer to the fonts by name.
-
-```sh
-docker run --rm -v "$(pwd):/data" -v "$(pwd)/fonts:/usr/share/fonts/mounted:ro" ghcr.io/vivliostyle/cli:latest-slim build
-```
-
-### File Permissions
-
-The container runs as a user with UID 1000. On Linux, if your UID is different, the build may fail to write files, or the output files may be owned by another user. Specify your UID and GID with `--user`.
-
-```sh
-docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build
-```
-
-When you run `npm` with `--user`, also add `-e npm_config_cache=/tmp/.npm`, because the default cache directory is not writable.
-
-### Browser Version
-
-The image includes only the default version of Chrome. If you specify another browser with the `browser` option, the standard image downloads it on each run, because the container is removed after the build. The slim image supports only the bundled browser.
-
-### Memory and Speed
-
-If the build of a large publication stops midway or is extremely slow, increase the memory allocated to Docker. On Windows, mounting a directory on the Windows file system is slow; placing the project on the WSL 2 file system improves it.
-
 ## Using in CI
 
 The following is an example of GitHub Actions. If the project provides all the fonts it uses, you can shorten the download by using the [slim image](#slim-image), e.g. `12.0.0-slim`.
@@ -167,6 +119,52 @@ jobs:
           name: output
           path: output.pdf
 ```
+
+## Notes
+
+### Preview
+
+The `preview` command does not work in the container as is. The browser for the preview also starts inside the container, and its window is not shown on the screen of the host. To preview a publication, install Vivliostyle CLI on the host and run the command there.
+
+### File Permissions
+
+The container runs as a user with UID 1000. On Linux, if your UID is different, the build may fail to write files, or the output files may be owned by another user. Specify your UID and GID with `--user`.
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build
+```
+
+When you run `npm` with `--user`, also add `-e npm_config_cache=/tmp/.npm`, because the default cache directory is not writable.
+
+### Browser Version
+
+The image includes only the default version of Chrome. If you specify another browser with the `browser` option, the standard image downloads it on each run, because the container is removed after the build. The slim image supports only the bundled browser.
+
+### Memory and Speed
+
+If the build of a large publication stops midway or is extremely slow, increase the memory allocated to Docker. On Windows, mounting a directory on the Windows file system is slow; placing the project on the WSL 2 file system improves it.
+
+## Migrating from `renderMode: docker`
+
+The `renderMode` and `image` options, which used Docker as a built-in feature of Vivliostyle CLI, were removed in v12. See [#823](https://github.com/vivliostyle/vivliostyle-cli/issues/823) for the background. Remove them from the configuration file and use `docker run` instead.
+
+- If you specified `'docker'` for `renderMode`, change your build to use `docker run`. If you specified `'local'`, remove the option.
+- Replace the `image` option with the image specified in the `docker run` command.
+
+For example, `vivliostyle build manuscript.md --render-mode docker -o output.pdf` becomes the following.
+
+```sh
+docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build manuscript.md -o output.pdf
+```
+
+`renderMode: docker` rendered only the PDF in the container and did the rest on the host. With `docker run`, the whole build runs in the container, which makes the following differences.
+
+- The configuration file, including functions such as `documentProcessor`, is also executed in the container. If it imports packages, install them as described in [Using the Dependencies of the Project](#using-the-dependencies-of-the-project).
+- Files outside the mounted directory cannot be referenced. If the publication uses files in a parent directory, mount the parent directory and specify the working directory with `-w`, e.g. `-v "$(pwd)/..:/data" -w /data/book`.
+- `localhost` refers to the container itself. To reference a server running on the host with Docker Desktop, use `host.docker.internal`.
+- If you rendered some outputs in Docker and others locally in a single build, split it into two commands and specify the output of each with `-o`.
+
+For the `preflight` and `pressReady` options, which also used Docker, see [Generating Print-Ready PDF](./special-output-settings.md#generating-print-ready-pdf).
 
 ## Using Other Container Runtimes
 

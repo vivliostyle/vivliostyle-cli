@@ -36,15 +36,23 @@ vivliostyle build webpub/publication.json -o pdfbook.pdf
 
 ## 印刷用 PDF の生成
 
-まず、入稿先の印刷所の要件を確認してください。RGB のファイルを受け付けている場合、特に小部数の印刷では、通常の PDF 出力をそのまま入稿するほうが適していることがあります。
+Vivliostyle CLI が通常出力する PDF では、色が画面表示用の RGB（赤・緑・青の光の組み合わせ）で記録されます。一方、商業印刷では一般に CMYK（シアン・マゼンタ・イエロー・黒のインク）で色を表現します。そのため、印刷所に入稿する PDF には、画面で読むための PDF とは異なる条件が求められることがあります。
 
-CMYK や PDF/X が必要な場合は、以下の機能を使用します。
+必要な設定は、印刷所が受け付ける PDF の形式によって異なります。まず、入稿先の入稿案内で確認してください。
 
-- [CMYK](#cmyk): 原稿で指定した CMYK カラーを出力し、残りの RGB の色や画像を変換します。
-- [PDF/X のラベル付け](#pdfx-のラベル付け): PDF/X の識別情報と出力インテントを書き込みます。内容の変換は行いません。
+RGB の PDF を受け付けている場合は、追加の設定は不要です。通常の PDF をそのまま入稿でき、CMYK への変換は印刷所側で行われます。
 
-> [!NOTE]
-> press-ready を使って PDF/X-1a 形式に変換する `preflight`、`preflightOption`、`pressReady` オプション（`--preflight`、`--preflight-option`、`--press-ready`）は削除されました。上記の機能はそのまま置き換えられるものではなく、それぞれの項目の説明に従って色や画像を設定する必要があります。背景については [#949](https://github.com/vivliostyle/vivliostyle-cli/issues/949) を参照してください。
+CMYK の PDF が必要な場合は、[CMYK](#cmyk) の説明に従って、色と画像を CMYK にします。PDF/X 形式が必要な場合は、色や画像などを PDF/X の条件に合わせたうえで、[PDF/X のラベル付け](#pdfx-のラベル付け) を設定します。
+
+PDF/X は、印刷用の PDF が満たすべき条件を定めた国際規格です。PDF/X-1a や PDF/X-4 などの種類があり、種類によって使用できる色や効果が異なります。
+
+どちらの機能も、設定を有効にするだけで入稿に適した PDF になるわけではありません。CMYK では、使用する色の CMYK 値や、画像の変換方法を指定する必要があります。PDF/X のラベル付けは、PDF/X であることを示す情報を書き込むだけで、内容は変換しません。入稿前に、印刷所が指定する方法で PDF を確認してください。
+
+### `preflight` オプションを使用していた場合
+
+v11 以前には、出力した PDF を外部ツールの [press-ready](https://github.com/vibranthq/press-ready) で PDF/X-1a 形式に変換する `preflight`、`preflightOption`、`pressReady` オプション（`--preflight`、`--preflight-option`、`--press-ready`）がありました。これらは v12 で削除されたため、構成ファイルやコマンドから取り除いてください。
+
+CMYK や PDF/X が必要な場合は、上記の機能に移行します。以前のように PDF 全体を自動で変換する機能ではないため、色や画像の設定を見直す必要があります。削除の背景については [#949](https://github.com/vivliostyle/vivliostyle-cli/issues/949) を参照してください。
 
 ## コンテナでの実行
 
