@@ -15,7 +15,7 @@ const cacheDir = path.join(
 // 2. Set EPUBCHECK_SHA256 to the digest of its zip file, which is shown on the
 //    release page and is also available with:
 //    gh api repos/w3c/epubcheck/releases/tags/v<version> --jq '.assets[].digest'
-// 3. Run `pnpm test:epubcheck` and update EXPECTED_ISSUES in
+// 3. Run `pnpm test:epubcheck` and update the issues listed in
 //    tests/epubcheck/epubcheck.test.ts if needed, because the checks and the
 //    wording of the messages can change between versions
 const EPUBCHECK_VERSION = '5.4.0';
