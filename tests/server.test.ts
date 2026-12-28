@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 
-import { JSDOM } from '@vivliostyle/jsdom';
+import { JSDOM } from 'jsdom';
 import supertest from 'supertest';
 import upath from 'upath';
 import type { ViteDevServer } from 'vite';

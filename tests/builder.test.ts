@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 
-import jsdom, { JSDOM } from '@vivliostyle/jsdom';
+import jsdom, { JSDOM } from 'jsdom';
 import { glob } from 'tinyglobby';
 import { expect, it } from 'vitest';
 

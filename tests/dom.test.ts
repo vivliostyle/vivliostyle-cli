@@ -1,0 +1,123 @@
+import { JSDOM, VirtualConsole } from 'jsdom';
+import { describe, expect, it } from 'vitest';
+import serializeToXml from 'w3c-xmlserializer';
+
+import { XML_DECLARATION } from '../src/constants.js';
+import {
+  createElement,
+  findElement,
+  getAttribute,
+  getBody,
+  getTitle,
+  parseHtml,
+  parseXhtml,
+  renameElement,
+  serializeHtml,
+  serializeXhtml,
+  setAttribute,
+  setInnerHtml,
+  setTitle,
+} from '../src/processor/dom.js';
+
+const virtualConsole = new VirtualConsole();
+
+describe('serialization matches the DOM', () => {
+  const htmlCases: Record<string, string> = {
+    'omitted tags': '<!doctype html><p>a<p>b<table><tr><td>1<td>2</table>',
+    'foreign content':
+      '<!doctype html><svg viewBox="0 0 1 1"><foreignObject><p>a</p></foreignObject><use xlink:href="#a"/></svg><math><mi>x</mi></math>',
+    'raw text':
+      '<!doctype html><script>if(a<b&&c){}</script><style>a>b{}</style><!-- c -->',
+    noscript: '<!doctype html><body><noscript><p>a &amp; b</p></noscript>',
+    template: '<!doctype html><template><p>x</p></template>',
+    'leading newlines':
+      '<!doctype html><pre>\n\nb</pre><textarea>\n\na</textarea>',
+    'entities and attributes':
+      '<!doctype html><input disabled><nav epub:type="toc" data-a="1&amp;&quot;">&nbsp;&copy;</nav>',
+    'legacy doctype':
+      '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><p>a',
+    'no doctype': '<html xmlns="http://www.w3.org/1999/xhtml"><p>a',
+  };
+  it.each(Object.entries(htmlCases))('HTML: %s', (_, html) => {
+    const dom = new JSDOM(html, { virtualConsole });
+    const document = parseHtml(html);
+    expect(serializeHtml(document)).toBe(dom.serialize());
+    expect(serializeXhtml(document)).toBe(
+      `${XML_DECLARATION}\n${serializeToXml(dom.window.document)}`,
+    );
+  });
+
+  const wrap = (body: string, prolog = '') =>
+    `${prolog}<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="ja"><head><title>t</title></head><body>${body}</body></html>`;
+  const xhtmlCases: Record<string, string> = {
+    'XML declaration and doctype': wrap(
+      '<p/>',
+      '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n',
+    ),
+    'public doctype': wrap(
+      '<p/>',
+      '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">',
+    ),
+    'custom entities': wrap(
+      '<p>&nbsp;&foo;</p>',
+      '<!DOCTYPE html [<!ENTITY nbsp "&#160;"><!ENTITY foo "bar">]>',
+    ),
+    'namespaced attributes': wrap(
+      '<nav epub:type="toc"><ol/></nav><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="#a"/></svg>',
+    ),
+    'prefixed elements': wrap(
+      '<m:math xmlns:m="http://www.w3.org/1998/Math/MathML"><m:mi>x</m:mi></m:math>',
+    ),
+    'CDATA, comments and processing instructions': wrap(
+      '<?foo bar?><!-- c --><script><![CDATA[a < b]]></script>',
+      '<?xml-stylesheet href="a.css"?><!-- d -->',
+    ),
+  };
+  it.each(Object.entries(xhtmlCases))('XHTML: %s', (_, xhtml) => {
+    const dom = new JSDOM(xhtml, {
+      contentType: 'application/xhtml+xml',
+      virtualConsole,
+    });
+    expect(serializeXhtml(parseXhtml(xhtml))).toBe(
+      `${XML_DECLARATION}\n${serializeToXml(dom.window.document)}`,
+    );
+  });
+});
+
+it('rejects malformed XHTML', () => {
+  expect(() => parseXhtml('<html><p></html>')).toThrow('unexpected close tag');
+});
+
+it('sets the document title without touching SVG titles', () => {
+  const document = parseHtml('<body><svg><title>icon</title></svg>');
+  expect(getTitle(document)).toBe('');
+  setTitle(document, 'a < b');
+  expect(serializeHtml(document)).toBe(
+    '<html><head><title>a &lt; b</title></head><body><svg><title>icon</title></svg></body></html>',
+  );
+  expect(getTitle(parseHtml('<title>\n a \n b </title>'))).toBe('a b');
+});
+
+it('updates namespaced attributes by their qualified names', () => {
+  const document = parseXhtml(
+    '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="a" xml:lang="ja"/>',
+  );
+  const root = findElement(document, (el) => el.tagName === 'html')!;
+  expect(getAttribute(root, 'xml:lang')).toBe('ja');
+  setAttribute(root, 'xml:lang', 'en');
+  setAttribute(root, 'xmlns:epub', 'b');
+  expect(serializeXhtml(document)).toBe(
+    `${XML_DECLARATION}\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="b" xml:lang="en"></html>`,
+  );
+});
+
+it('renames an element with its attributes and children kept in place', () => {
+  const document = parseHtml('<body>a<div id="x"><i>b</i>c</div>d');
+  const div = findElement(document, (el) => el.tagName === 'div')!;
+  renameElement(div, 'nav');
+  setInnerHtml(findElement(document, (el) => el.tagName === 'i')!, '<b>1</b>2');
+  getBody(document).childNodes.push(createElement('hr'));
+  expect(serializeHtml(document)).toBe(
+    '<html><head></head><body>a<nav id="x"><i><b>1</b>2</i>c</nav>d<hr></body></html>',
+  );
+});

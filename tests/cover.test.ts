@@ -1,6 +1,6 @@
+import { JSDOM } from 'jsdom';
+
 import './mocks/fs.js';
-import './mocks/vivliostyle__jsdom.js';
-import { JSDOM } from '@vivliostyle/jsdom';
 import { vol } from 'memfs';
 import { assert, beforeEach, expect, it } from 'vitest';
 

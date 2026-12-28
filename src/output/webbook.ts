@@ -27,11 +27,25 @@ import {
   transformCssImports,
 } from '../processor/css.js';
 import {
-  createVirtualConsole,
-  fetchLinkedPublicationManifest,
-  getJsdomFromUrlOrFile,
+  appendChild,
+  createElement,
+  findElement,
+  getAttribute,
+  getBaseUrl,
+  getDocumentElement,
+  getHead,
+  getParentElement,
+  getTitle,
+  type HtmlDocument,
+  serializeHtml,
+  walkElements,
+} from '../processor/dom.js';
+import { fetchLinkedPublicationManifest } from '../processor/html.js';
+import {
+  getRootUrl,
+  loadDocument,
   ResourceLoader,
-} from '../processor/html.js';
+} from '../processor/resource-loader.js';
 import type {
   PublicationLinks,
   PublicationManifest,
@@ -354,51 +368,45 @@ export async function retrieveWebbookEntry({
     Logger.logUpdate('Fetching remote contents');
   }
   const resourceLoader = new ResourceLoader();
-  const dom = await getJsdomFromUrlOrFile({
-    src: webbookEntryUrl,
-    resourceLoader,
-  });
+  const document = await resourceLoader.loadDocument(webbookEntryUrl);
   const entryHtml = viewerInput.webbookPath
     ? upath.basename(viewerInput.webbookPath)
-    : decodeURI(dom.window.location.pathname);
+    : decodeURI(new URL(document.url).pathname);
 
   const { manifest, manifestUrl } =
     (await fetchLinkedPublicationManifest({
-      dom,
+      document,
       resourceLoader,
       baseUrl: webbookEntryUrl,
     })) ?? {};
 
-  let pathContains: (url: string) => boolean;
-  if (webbookEntryUrl.startsWith('data:')) {
-    pathContains = () => false;
-  } else {
-    const rootUrl = /^https?:/iv.test(webbookEntryUrl)
-      ? new URL('/', webbookEntryUrl).href
-      : new URL('.', webbookEntryUrl).href;
-    pathContains = (url: string) =>
-      !upath.relative(rootUrl, url).startsWith('..');
-  }
-  const retriever = new Map(resourceLoader.fetcherMap);
+  const rootUrl = getRootUrl(webbookEntryUrl);
+  const pathContains = (url: string) =>
+    !webbookEntryUrl.startsWith('data:') &&
+    !upath.relative(rootUrl, url).startsWith('..');
   const retrieveResource = (url: string) => {
-    if (!pathContains(url) || retriever.has(url)) {
-      return;
-    }
-    const fetchPromise = resourceLoader.fetch(url);
-    if (fetchPromise) {
-      retriever.set(url, fetchPromise);
+    if (pathContains(url)) {
+      void resourceLoader.fetch(url, document.url);
     }
   };
   const responsiveImageUrls = new Set<string>();
-  const collectResponsiveImages = (document: Document) => {
+  const collectResponsiveImages = (target: HtmlDocument) => {
+    const baseUrl = getBaseUrl(target);
     // Collect every candidate so the reading system can choose one later.
-    for (const element of document.querySelectorAll(
-      'picture > source[srcset], img[srcset]',
-    )) {
+    for (const element of walkElements(target.root)) {
+      if (
+        element.tagName !== 'img' &&
+        !(
+          element.tagName === 'source' &&
+          getParentElement(element)?.tagName === 'picture'
+        )
+      ) {
+        continue;
+      }
       for (const candidate of parseSrcsetUrls(
-        element.getAttribute('srcset') ?? '',
+        getAttribute(element, 'srcset') ?? '',
       )) {
-        const url = URL.parse(candidate, document.baseURI);
+        const url = URL.parse(candidate, baseUrl);
         if (!url) {
           continue;
         }
@@ -411,7 +419,8 @@ export async function retrieveWebbookEntry({
     }
   };
 
-  collectResponsiveImages(dom.window.document);
+  await resourceLoader.fetchSubresources(document, pathContains);
+  collectResponsiveImages(document);
   if (manifest && manifestUrl) {
     [manifest.resources || []].flat().forEach((v) => {
       const url = typeof v === 'string' ? v : v.url;
@@ -429,32 +438,18 @@ export async function retrieveWebbookEntry({
       if (!pathContains(fullUrl) || fullUrl === webbookEntryUrl) {
         continue;
       }
-      const subpathResourceLoader = new ResourceLoader();
-      const subpathDom = await getJsdomFromUrlOrFile({
-        src: fullUrl,
-        resourceLoader: subpathResourceLoader,
-        virtualConsole: createVirtualConsole((error) => {
-          Logger.logError(`Failed to fetch webbook resources: ${error.detail}`);
-        }),
-      });
-      subpathResourceLoader.fetcherMap.forEach((fetcher, k) => {
-        if (!retriever.has(k)) {
-          retriever.set(k, fetcher);
-        }
-      });
-      collectResponsiveImages(subpathDom.window.document);
+      const subpathDocument = await resourceLoader.loadDocument(fullUrl);
+      await resourceLoader.fetchSubresources(subpathDocument, pathContains);
+      collectResponsiveImages(subpathDocument);
     }
   }
 
-  // Start these fetches after loading the reading order so the saver can
-  // handle missing candidates without an early unhandled rejection.
   for (const url of responsiveImageUrls) {
     retrieveResource(url);
   }
 
-  const fetchedResources = await ResourceLoader.saveFetchedResources({
-    fetcherMap: retriever,
-    rootUrl: webbookEntryUrl,
+  const fetchedResources = await resourceLoader.save({
+    rootUrl,
     outputDir,
     /* v8 ignore next 4 */
     onError: (error) => {
@@ -508,15 +503,18 @@ export async function supplyWebPublicationManifestForWebbook({
   outputDir: string;
 }): Promise<PublicationManifest> {
   Logger.debug(`Generating publication manifest from HTML: ${entryHtmlFile}`);
-  const dom = await getJsdomFromUrlOrFile({ src: entryHtmlFile });
-  const { document } = dom.window;
+  const document = await loadDocument(entryHtmlFile);
+  const authorEl = findElement(
+    document,
+    (el) => el.tagName === 'meta' && getAttribute(el, 'name') === 'author',
+  );
   const language =
-    config.language || document.documentElement.lang || undefined;
-  const title = config.title || document.title || '';
+    config.language ||
+    getAttribute(getDocumentElement(document), 'lang') ||
+    undefined;
+  const title = config.title || getTitle(document);
   const author =
-    config.author ||
-    document.querySelector('meta[name="author"]')?.getAttribute('content') ||
-    '';
+    config.author || (authorEl && getAttribute(authorEl, 'content')) || '';
 
   const entry = upath.relative(outputDir, entryHtmlFile);
   const allFiles = await glob('**', {
@@ -536,18 +534,18 @@ export async function supplyWebPublicationManifestForWebbook({
     },
   );
   sortManifestResources(manifest);
-  const link = document.createElement('link');
-  link.setAttribute('rel', 'publication');
-  link.setAttribute('type', 'application/ld+json');
-  link.setAttribute(
-    'href',
-    upath.relative(
-      upath.dirname(entryHtmlFile),
-      upath.join(outputDir, MANIFEST_FILENAME),
-    ),
+  appendChild(
+    getHead(document),
+    createElement('link', {
+      rel: 'publication',
+      type: 'application/ld+json',
+      href: upath.relative(
+        upath.dirname(entryHtmlFile),
+        upath.join(outputDir, MANIFEST_FILENAME),
+      ),
+    }),
   );
-  document.head.append(link);
-  await fs.promises.writeFile(entryHtmlFile, dom.serialize(), 'utf8');
+  await fs.promises.writeFile(entryHtmlFile, serializeHtml(document), 'utf8');
 
   Logger.debug(
     'Generated publication manifest from HTML',

@@ -1,9 +1,8 @@
-import { JSDOM } from '@vivliostyle/jsdom';
+import { JSDOM } from 'jsdom';
 import { vol } from 'memfs';
 import { assert, beforeEach, describe, expect, it } from 'vitest';
 
 import './mocks/fs.js';
-import './mocks/vivliostyle__jsdom.js';
 import { isWebPubConfig } from '../src/config/resolve.js';
 import type {
   StructuredDocument,

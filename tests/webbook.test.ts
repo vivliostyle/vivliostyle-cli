@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 import './mocks/fs.js';
 import './mocks/tmp.js';
-import './mocks/vivliostyle__jsdom.js';
+import './mocks/fetch.js';
 import type { VivliostyleConfigSchema } from '../src/config/schema.js';
 import { getWebPubResourceMatcher } from '../src/processor/asset.js';
 import { formatHtml, runCommand, toTree } from './command-util.js';
@@ -278,6 +278,48 @@ it('generate webpub from a remote HTML document', async () => {
   expect(file['/work/output/remote/あ/日本語.css']).toBe(
     file['/remote/あ/日本語.css'],
   );
+});
+
+it('retrieves subresources and reports missing ones', async () => {
+  const files = {
+    'doc/index.html': `<!DOCTYPE html><html><head>
+      <link rel="stylesheet" href="style.css">
+      <style>@import "inline.css";</style>
+      </head><body>
+      <img src="a.png#hash"><img src="missing.png">
+      <img src="https://other.example.com/x.png"><img src="data:,x">
+      <iframe src="frame.html"></iframe>
+      <noscript><img src="noscript.png"></noscript>
+      </body></html>`,
+    'doc/style.css': '@import url("nested/a.css") print;',
+    'doc/nested/a.css': '@import "../style.css"; @import "b.css";',
+    'doc/nested/b.css': '',
+    'doc/inline.css': '',
+    'doc/a.png': '',
+    'doc/noscript.png': '',
+    'doc/frame.html': '',
+  };
+  vol.fromJSON(files, '/work/input');
+  vol.fromJSON(files, '/remote');
+  await runCommand(['build', 'input/doc/index.html', '-o', 'local'], {
+    cwd: '/work',
+  });
+  await runCommand(['build', 'https://example.com/remote/doc/', '-o', 'http'], {
+    cwd: '/work',
+  });
+
+  const expected = [
+    ...Object.keys(files).map((v) => v.slice('doc/'.length)),
+    'publication.json',
+  ].toSorted();
+  expect(Object.keys(vol.toJSON('/work/local', {}, true)).toSorted()).toEqual(
+    expected,
+  );
+  expect(
+    Object.keys(vol.toJSON('/work/http', {}, true))
+      .map((v) => v.replace('remote/doc/', ''))
+      .toSorted(),
+  ).toEqual(expected);
 });
 
 it('generate webpub from a data URI input', async () => {
