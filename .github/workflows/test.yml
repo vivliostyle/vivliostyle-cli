@@ -84,7 +84,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: node_modules/.cache/epubcheck
-          key: epubcheck-${{ hashFiles('scripts/epubcheck.ts') }}
+          key: epubcheck-${{ hashFiles('scripts/install-epubcheck.ts') }}
       - run: pnpm test:epubcheck
   build-and-push-image:
     runs-on: ubuntu-latest

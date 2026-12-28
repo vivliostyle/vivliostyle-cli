@@ -15,7 +15,7 @@
     "clean": "shx rm -rf dist tmp",
     "dev": "tsdown --watch src",
     "test": "vitest run --coverage",
-    "test:epubcheck": "node scripts/epubcheck.ts",
+    "test:epubcheck": "vitest run --config vitest.epubcheck.config.ts",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "fmt": "oxfmt",
