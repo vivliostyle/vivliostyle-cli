@@ -16,6 +16,7 @@
     "dev": "tsdown --watch src",
     "test": "vitest run --coverage --exclude=**/docker-image.test.ts",
     "test:docker": "vitest run tests/docker-image.test.ts",
+    "test:epubcheck": "vitest run --config vitest.epubcheck.config.ts",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "fmt": "oxfmt",
