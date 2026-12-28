@@ -281,15 +281,28 @@ export const OutputFormat = v.union([
 ]);
 export type OutputFormat = v.InferInput<typeof OutputFormat>;
 
+const preflightAlternatives =
+  'See https://github.com/vivliostyle/vivliostyle-cli/issues/949 for the alternatives.';
+const removedOptionGuidance = {
+  renderMode:
+    'Run the Vivliostyle CLI container image directly instead. See https://github.com/vivliostyle/vivliostyle-cli/blob/main/docs/using-container.md',
+  pressReady: preflightAlternatives,
+  preflight: preflightAlternatives,
+  preflightOption: preflightAlternatives,
+};
+
 const rejectRemovedOption = () => false;
 
 /** Reject an option that has been removed, instead of silently dropping it as an unknown key. */
-const removedOption = (message: string) =>
+const RemovedOption = (name: keyof typeof removedOptionGuidance) =>
   v.pipe(
     // Accept any value here so that the check below reports the message even
     // from inside a union, which discards the issues of type mismatches.
     v.custom<never>(() => true),
-    v.check(rejectRemovedOption, message),
+    v.check(
+      rejectRemovedOption,
+      `The '${name}' option has been removed. ${removedOptionGuidance[name]}`,
+    ),
     v.metadata({ removed: true }),
   );
 
@@ -307,17 +320,6 @@ const findRemovedOptionIssue = (
   }
   return undefined;
 };
-
-const RemovedRenderMode = removedOption(
-  "The 'renderMode' option has been removed. Run the Vivliostyle CLI container image directly instead. See https://github.com/vivliostyle/vivliostyle-cli/blob/main/docs/using-container.md",
-);
-const removedPreflightOption = (name: string) =>
-  removedOption(
-    `The '${name}' option has been removed. See https://github.com/vivliostyle/vivliostyle-cli/issues/949 for the alternatives.`,
-  );
-const RemovedPressReady = removedPreflightOption('pressReady');
-const RemovedPreflight = removedPreflightOption('preflight');
-const RemovedPreflightOption = removedPreflightOption('preflightOption');
 
 const RGBValueObjectSchema = v.pipe(
   v.object({
@@ -644,9 +646,9 @@ const PdfPostprocessConfigSchema = v.pipe(
   v.partial(
     v.object({
       /** @hidden */
-      preflight: RemovedPreflight,
+      preflight: RemovedOption('preflight'),
       /** @hidden */
-      preflightOption: RemovedPreflightOption,
+      preflightOption: RemovedOption('preflightOption'),
       cmyk: CmykSchema,
       replaceImage: ReplaceImageSchema,
       defaultRgbProfile: v.pipe(
@@ -691,11 +693,11 @@ export const OutputConfig = v.pipe(
           `),
         ),
         /** @hidden */
-        renderMode: RemovedRenderMode,
+        renderMode: RemovedOption('renderMode'),
         /** @hidden */
-        preflight: RemovedPreflight,
+        preflight: RemovedOption('preflight'),
         /** @hidden */
-        preflightOption: RemovedPreflightOption,
+        preflightOption: RemovedOption('preflightOption'),
         pdfPostprocess: PdfPostprocessConfigSchema,
       }),
     ),
@@ -1086,7 +1088,7 @@ export const BuildTask = v.pipe(
           `),
         ),
         /** @hidden */
-        pressReady: RemovedPressReady,
+        pressReady: RemovedOption('pressReady'),
         pdfPostprocess: PdfPostprocessConfigSchema,
         language: v.pipe(
           ValidString,
@@ -1428,7 +1430,7 @@ export const VivliostyleInlineConfigWithoutChecks = v.partial(
         `),
     ),
     /** @hidden */
-    pressReady: RemovedPressReady,
+    pressReady: RemovedOption('pressReady'),
     title: v.pipe(ValidString, v.description($`Title`)),
     author: v.pipe(ValidString, v.description($`Author`)),
     language: v.pipe(ValidString, v.description($`Language`)),
@@ -1446,11 +1448,11 @@ export const VivliostyleInlineConfigWithoutChecks = v.partial(
         `),
     ),
     /** @hidden */
-    renderMode: RemovedRenderMode,
+    renderMode: RemovedOption('renderMode'),
     /** @hidden */
-    preflight: RemovedPreflight,
+    preflight: RemovedOption('preflight'),
     /** @hidden */
-    preflightOption: RemovedPreflightOption,
+    preflightOption: RemovedOption('preflightOption'),
     cmyk: CmykSchema,
     sandbox: v.pipe(v.boolean(), v.description($`Launch chrome with sandbox.`)),
     executableBrowser: v.pipe(
