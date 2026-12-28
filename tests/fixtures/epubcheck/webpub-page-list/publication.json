@@ -1,0 +1,56 @@
+{
+  "@context": [
+    "https://schema.org",
+    "https://www.w3.org/ns/pub-context"
+  ],
+  "conformsTo": "https://github.com/vivliostyle/vivliostyle-cli",
+  "type": "Book",
+  "inLanguage": "ja",
+  "name": [
+    {
+      "value": "Page list",
+      "language": "en"
+    },
+    {
+      "value": "ページリスト",
+      "language": "ja"
+    }
+  ],
+  "author": [
+    {
+      "name": [
+        {
+          "value": "Kenji Miyazawa",
+          "language": "en"
+        },
+        {
+          "value": "宮沢賢治",
+          "language": "ja"
+        }
+      ]
+    },
+    "Second Author"
+  ],
+  "editor": "Editor",
+  "translator": [
+    "Translator A",
+    "Translator B"
+  ],
+  "publisher": {
+    "type": "Organization",
+    "name": "Publisher"
+  },
+  "contributor": "Contributor",
+  "copyrightHolder": "Vivliostyle",
+  "copyrightYear": 2026,
+  "datePublished": "2026-01-01",
+  "readingOrder": [
+    "index.html"
+  ],
+  "resources": [
+    {
+      "url": "index.html",
+      "rel": "pagelist"
+    }
+  ]
+}
