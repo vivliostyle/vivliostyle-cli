@@ -107,7 +107,7 @@ vivliostyle build
 異なる環境間で一貫した結果を得るには、プロジェクトのディレクトリでVivliostyle CLIのコンテナイメージを実行します：
 
 ```bash
-docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build
+docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:{{cliVersion}} build
 ```
 
 **Docker使用時の重要な注意点：**

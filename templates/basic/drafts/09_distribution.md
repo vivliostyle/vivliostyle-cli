@@ -107,7 +107,7 @@ The generated PDF will include bookmarks based on your TOC structure.
 For consistent results across different environments, run the Vivliostyle CLI container image in your project directory:
 
 ```bash
-docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build
+docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:{{cliVersion}} build
 ```
 
 **Important considerations when using Docker:**

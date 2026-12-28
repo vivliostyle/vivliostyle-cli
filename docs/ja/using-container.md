@@ -143,6 +143,8 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/data" ghcr.io/vivliostyle
 
 イメージに含まれるブラウザは、既定のバージョンの Chrome のみです。`browser` オプションで別のブラウザを指定すると、通常のイメージでは、ビルド後にコンテナが削除されるため、実行のたびにダウンロードされます。slim イメージは同梱のブラウザにのみ対応しています。
 
+これは `vivliostyle create` が生成した `vivliostyle.config.js` にも当てはまります。生成時点の Chrome のバージョンが `browser: "chrome@160.0.8195.19"` のように書き込まれているためです。プロジェクトの作成に使用した Vivliostyle CLI のバージョンがイメージと異なる場合は、`browser` オプションを取り除くと同梱のブラウザが使われます。
+
 ### メモリと速度
 
 大きな出版物のビルドが途中で止まる場合や極端に遅い場合は、Docker に割り当てるメモリを増やしてください。Windows では、Windows 側のファイルシステムにあるディレクトリをマウントすると低速になります。プロジェクトを WSL 2 側のファイルシステムに置くと改善します。
@@ -153,6 +155,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/data" ghcr.io/vivliostyle
 
 - `renderMode` に `'docker'` を指定していた場合は、`docker run` を使用してビルドするように変更してください。`'local'` を指定していた場合は、オプションを取り除いてください。
 - `image` オプションは、`docker run` のイメージ指定に置き換えてください。
+- `vivliostyle create` で生成したプロジェクトの場合は、[ブラウザのバージョン](#ブラウザのバージョン) の説明に従い、`browser` オプションも確認してください。
 
 たとえば、`vivliostyle build manuscript.md --render-mode docker -o output.pdf` は以下のようになります。
 

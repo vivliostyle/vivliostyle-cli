@@ -226,7 +226,7 @@ vivliostyle build index.html -o book.pdf
 コンテナ化された環境でVivliostyle CLIを実行できます：
 
 ```sh
-docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build -o output.pdf
+docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:{{cliVersion}} build -o output.pdf
 ```
 
 macOSやWindowsで `node_modules` をインストールした場合は、先に[コンテナ内で依存パッケージをインストール](https://github.com/vivliostyle/vivliostyle-cli/blob/main/docs/ja/using-container.md#プロジェクトの依存パッケージを使用する)してください。
