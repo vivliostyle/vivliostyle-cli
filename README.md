@@ -138,7 +138,6 @@ Options:
   --reading-progression <direction>  Direction of reading progression (choices: "ltr", "rtl")
   --cmyk                             convert device-cmyk() colors to CMYK in the output PDF
   --executable-browser <path>        specify a path of executable browser you installed
-  --image <image>                    specify a docker image to render
   --viewer <URL>                     specify a URL of displaying viewer instead of vivliostyle-cli's one
                                      It is useful that using own viewer that has staging features. (ex: https://vivliostyle.vercel.app/)
   --viewer-param <parameters>        specify viewer parameters. (ex: "allowScripts=false&pixelRatio=16")

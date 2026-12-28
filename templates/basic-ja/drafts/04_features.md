@@ -226,7 +226,7 @@ vivliostyle build index.html -o book.pdf
 コンテナ化された環境でVivliostyle CLIを実行できます：
 
 ```sh
-vivliostyle build -o output.pdf --render-mode docker
+docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build -o output.pdf
 ```
 
 これは以下のような場面で便利です：

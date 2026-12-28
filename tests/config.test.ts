@@ -1,4 +1,8 @@
+import fs from 'node:fs';
+import os from 'node:os';
+
 import { VFM, readMetadata } from '@vivliostyle/vfm';
+import upath from 'upath';
 import * as v from 'valibot';
 import { ValiError } from 'valibot';
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest';
@@ -13,7 +17,10 @@ vi.mock('tinyglobby', async (importOriginal) => {
   return { ...actual, globSync: mockedGlobSync };
 });
 
-import { warnDeprecatedConfig } from '../src/config/load.js';
+import {
+  loadVivliostyleConfig,
+  warnDeprecatedConfig,
+} from '../src/config/load.js';
 import { mergeInlineConfig } from '../src/config/merge.js';
 import {
   resolveTaskConfig,
@@ -53,17 +60,7 @@ describe('--browser-url configuration', () => {
   const args = ['build', '--browser-url', browserUrl];
   const cwd = resolveFixture('config');
 
-  it('rejects Docker PDF output from the config file', async () => {
-    await expect(
-      getTaskConfig(args, cwd, {
-        entry: 'manuscript.md',
-        output: { format: 'pdf', path: 'output.pdf', renderMode: 'docker' },
-      }),
-    ).rejects.toThrow('Docker PDF rendering');
-  });
-
   it.each([
-    { flags: ['--render-mode', 'docker'], conflict: 'Docker PDF rendering' },
     { flags: ['--browser', 'firefox'], conflict: 'Firefox' },
     {
       flags: ['--browser', 'chrome@stable'],
@@ -127,7 +124,6 @@ const validConfigData = {
     },
   ],
   size: 'size',
-  pressReady: true,
   language: 'language',
   toc: {
     title: 'TOC',
@@ -600,15 +596,17 @@ it('uses temporary dir for server root dir', async () => {
   });
 });
 
-it('deny config which has incompatible image', async () => {
-  await expect(
-    getTaskConfig(['build'], resolveFixture('config'), {
-      ...validConfigData,
-      image: 'ghcr.io/vivliostyle/cli:0.0.0',
-    }),
-  ).rejects.toThrow(
-    'The specified image is not compatible with the CLI version',
+it('ignores the image option written by earlier versions of the create command', async () => {
+  const configData = {
+    entry: 'manuscript.md',
+    image: 'ghcr.io/vivliostyle/cli:0.0.0',
+  };
+  const config = await getTaskConfig(
+    ['build'],
+    resolveFixture('config'),
+    configData,
   );
+  expect(config).not.toHaveProperty('image');
 });
 
 it('allows per-entry documentProcessor and documentMetadataReader', async () => {
@@ -859,7 +857,6 @@ it('resolves PDF/X output intent profiles from the entry context for each output
       ] as const
     ).map(([version, profile]) => ({
       pdfx: { version, outputIntent: resolveFixture(profile) },
-      preflight: undefined,
       cmyk: false,
     })),
   );
@@ -878,7 +875,6 @@ it('applies a PDF/X label to the default PDF output', async () => {
       version: 'X-4',
       outputIntent: resolveFixture('config/profiles/default.icc'),
     },
-    preflight: undefined,
     cmyk: false,
   });
 });
@@ -1475,34 +1471,6 @@ it('warns when top-level cmyk config uses overrideMap', () => {
   expect(warn).toHaveBeenCalledWith(expect.stringContaining("'fallback'"));
 });
 
-it('pdfPostprocess takes precedence over legacy pressReady option', async () => {
-  const config = await getTaskConfig(['build'], resolveFixture('config'), {
-    entry: 'manuscript.md',
-    // legacy option (fallback)
-    pressReady: true,
-    pdfPostprocess: {
-      // this takes precedence
-      preflight: undefined,
-    },
-  });
-  expect(config.outputs[0]).toMatchObject({
-    format: 'pdf',
-    preflight: undefined,
-  });
-});
-
-it('legacy pressReady works as fallback when pdfPostprocess not specified', async () => {
-  const config = await getTaskConfig(['build'], resolveFixture('config'), {
-    entry: 'manuscript.md',
-    // used since pdfPostprocess.pressReady is not specified
-    pressReady: true,
-  });
-  expect(config.outputs[0]).toMatchObject({
-    format: 'pdf',
-    preflight: 'press-ready',
-  });
-});
-
 it('output-level pdfPostprocess overrides build-level', async () => {
   const config = await getTaskConfig(['build'], resolveFixture('config'), {
     entry: 'manuscript.md',
@@ -1607,47 +1575,75 @@ it('cmyk overrideMap and reserveMap accept mixed hex and object entries', async 
   });
 });
 
-it('output-level pdfPostprocess.preflight overrides output.preflight', async () => {
-  const config = await getTaskConfig(['build'], resolveFixture('config'), {
-    entry: 'manuscript.md',
-    output: [
-      {
-        path: 'output.pdf',
-        // legacy option (fallback)
-        preflight: 'press-ready',
-        pdfPostprocess: {
-          // this takes precedence
-          preflight: 'press-ready-local',
-        },
-      },
-    ],
-  });
-  expect(config.outputs[0]).toMatchObject({
-    format: 'pdf',
-    preflight: 'press-ready-local',
-  });
+it.each([
+  { config: { pressReady: false }, message: /'pressReady'.*issues\/949/v },
+  {
+    config: { output: { path: 'output.pdf', renderMode: 'local' } },
+    message: /'renderMode'.*issues\/823/v,
+  },
+  {
+    config: { output: [{ path: 'output.pdf', renderMode: 'docker' }] },
+    message: /'renderMode'.*issues\/823/v,
+  },
+  {
+    config: { output: [{ path: 'output.pdf', preflight: 'press-ready' }] },
+    message: /'preflight'.*issues\/949/v,
+  },
+  {
+    config: { output: [{ path: 'output.pdf', preflightOption: [] }] },
+    message: /'preflightOption'.*issues\/949/v,
+  },
+  {
+    config: { pdfPostprocess: { preflight: 'press-ready-local' } },
+    message: /'preflight'.*issues\/949/v,
+  },
+  {
+    config: { pdfPostprocess: { preflightOption: ['gray-scale'] } },
+    message: /'preflightOption'.*issues\/949/v,
+  },
+  {
+    config: {
+      output: [
+        'first.pdf',
+        { path: 'output.pdf', pdfPostprocess: { preflight: 'press-ready' } },
+      ],
+    },
+    message: /'preflight'.*issues\/949/v,
+  },
+])('rejects a config with a removed option: $config', ({ config, message }) => {
+  const task = { entry: 'manuscript.md', ...config };
+  expect(() => v.parse(VivliostyleConfigSchema, task)).toThrow(message);
+  expect(() => v.parse(VivliostyleConfigSchema, [task])).toThrow(message);
 });
 
-it('warns when output config uses deprecated renderMode: docker', () => {
-  const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
-  onTestFinished(() => warn.mockRestore());
-  const config = v.parse(VivliostyleConfigSchema, {
-    entry: 'manuscript.md',
-    output: [{ path: 'output.pdf', renderMode: 'docker' }],
-  });
-  warnDeprecatedConfig(config);
-  expect(warn).toHaveBeenCalledWith(
-    expect.stringContaining('vivliostyle-cli/issues/823'),
-  );
+it.each([
+  { option: { renderMode: 'docker' }, message: /'renderMode'.*issues\/823/v },
+  { option: { pressReady: true }, message: /'pressReady'.*issues\/949/v },
+  {
+    option: { preflight: 'press-ready' },
+    message: /'preflight'.*issues\/949/v,
+  },
+  {
+    option: { preflightOption: ['gray-scale'] },
+    message: /'preflightOption'.*issues\/949/v,
+  },
+])('rejects a removed inline option: $option', ({ option, message }) => {
+  expect(() => v.parse(VivliostyleInlineConfig, option)).toThrow(message);
 });
 
-it('warns when --render-mode docker is passed as an inline option', () => {
-  const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
-  onTestFinished(() => warn.mockRestore());
-  const config = v.parse(VivliostyleConfigSchema, { entry: 'manuscript.md' });
-  config.inlineOptions.renderMode = 'docker';
-  warnDeprecatedConfig(config);
-  expect(warn).toHaveBeenCalledWith(
-    expect.stringContaining('vivliostyle-cli/issues/823'),
+it('points at a removed option in the config file', async () => {
+  const cwd = fs.mkdtempSync(upath.join(os.tmpdir(), 'vs-cli-config-'));
+  onTestFinished(() => {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  });
+  fs.writeFileSync(
+    upath.join(cwd, 'vivliostyle.config.json'),
+    JSON.stringify({
+      entry: 'manuscript.md',
+      output: ['first.pdf', { path: 'output.pdf', renderMode: 'docker' }],
+    }),
   );
+  await expect(loadVivliostyleConfig({ cwd })).rejects.toMatchObject({
+    detail: expect.stringMatching(/'renderMode'.*issues\/823/v) as string,
+  });
 });

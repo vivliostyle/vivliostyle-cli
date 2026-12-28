@@ -162,8 +162,6 @@ export const maskConfig = (obj: Record<string, unknown>): void => {
       maskConfig(value as Record<string, unknown>);
     } else if (k === 'executableBrowser' || k === 'executableChromium') {
       obj[k] = '__EXECUTABLE_CHROMIUM_PATH__';
-    } else if (k === 'image') {
-      obj[k] = '__IMAGE__';
     } else if (k === 'temporaryFilePrefix') {
       obj[k] = '__TEMPORARY_FILE_PREFIX__';
     } else if (

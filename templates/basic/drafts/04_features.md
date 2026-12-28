@@ -226,7 +226,7 @@ vivliostyle build index.html -o book.pdf
 Run Vivliostyle CLI in a containerized environment:
 
 ```sh
-vivliostyle build -o output.pdf --render-mode docker
+docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build -o output.pdf
 ```
 
 This is useful for:

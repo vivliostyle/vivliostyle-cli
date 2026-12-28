@@ -58,17 +58,9 @@ vivliostyle build manuscript.md \
 - `--bleed 3mm`: コンテンツを仕上がり線から3mm伸ばす
 - `--crop-offset 10mm`: トンボ周辺の余白
 
-### 商業印刷向けPDF/X-1a形式
+### 商業印刷向けCMYKカラー
 
-PDF/X-1a形式が必要な場合は、preflightオプションを使います：
-
-```bash
-vivliostyle build manuscript.md --preflight press-ready -o print.pdf
-```
-
-**前提条件**: Dockerがシステムにインストールされている必要があります。
-
-設定ファイルの例：
+印刷所からCMYKカラーを求められた場合は、CSSの `device-cmyk()` で色を指定し、`pdfPostprocess.cmyk` を有効にします：
 
 ```js
 export default defineConfig({
@@ -76,34 +68,12 @@ export default defineConfig({
   entry: ['manuscript.md'],
   output: 'book.pdf',
   pdfPostprocess: {
-    preflight: 'press-ready',
+    cmyk: true,
   },
 });
 ```
 
-#### Preflightオプション
-
-press-readyに処理オプションを追加します：
-
-```bash
-# グレースケールに変換
-vivliostyle build manuscript.md \
-  --preflight press-ready \
-  --preflight-option gray-scale
-
-# フォントをアウトライン化（フォントをアウトラインとして埋め込み）
-vivliostyle build manuscript.md \
-  --preflight press-ready \
-  --preflight-option enforce-outline
-
-# 複数のオプションを組み合わせ
-vivliostyle build manuscript.md \
-  --preflight press-ready \
-  --preflight-option gray-scale \
-  --preflight-option enforce-outline
-```
-
-**注意**: Dockerを使わないローカル処理には `--preflight press-ready-local` を使用できますが、一貫性のためにDockerの使用を推奨します。
+`pdfPostprocess.pdfx` を使うと、出力にPDF/Xのラベルを付けることもできます。残りの色や画像を変換する方法とPDF/Xの要件については、[特別な出力設定](https://github.com/vivliostyle/vivliostyle-cli/blob/main/docs/ja/special-output-settings.md)を参照してください。
 
 ### PDFブックマーク（目次）
 
@@ -134,21 +104,10 @@ vivliostyle build
 
 ### Dockerを使った一貫したビルド
 
-異なる環境間で一貫した結果を得るには、Dockerレンダーモードを使います：
+異なる環境間で一貫した結果を得るには、プロジェクトのディレクトリでVivliostyle CLIのコンテナイメージを実行します：
 
 ```bash
-vivliostyle build manuscript.md --render-mode docker -o output.pdf
-```
-
-設定ファイルの例：
-
-```js
-export default {
-  title: 'My Book',
-  entry: ['manuscript.md'],
-  output: 'book.pdf',
-  image: 'ghcr.io/vivliostyle/cli:latest',
-};
+docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build
 ```
 
 **Docker使用時の重要な注意点：**
@@ -159,7 +118,7 @@ export default {
 - Webフォント（Google Fonts等）を使う
 - Dockerコンテナで利用可能なフォントを使う
 
-2. **ファイルアクセス**: ワークスペースディレクトリ（`vivliostyle.config.js` がある場所）内のファイルのみアクセスできます。すべての画像やリソースがこのディレクトリ内にあることを確認してください。
+2. **ファイルアクセス**: マウントしたディレクトリ（上の例ではカレントディレクトリ）内のファイルのみアクセスできます。すべての画像やリソースがこのディレクトリ内にあることを確認してください。
 
 カスタムフォントのCSS例：
 
@@ -454,7 +413,7 @@ Vivliostyle CLIの柔軟な出力オプションにより、複数のプラッ�
 
 **重要なポイント：**
 
-- 商業印刷には `--preflight press-ready` を使用
+- 商業印刷でCMYKカラーが必要な場合は `pdfPostprocess.cmyk` を使用
 - EPUBはepubcheckと複数のリーダーでテスト
 - WebPubは静的ホスティングにデプロイして簡単にWeb配布
 - 単一のソースから複数の形式を生成

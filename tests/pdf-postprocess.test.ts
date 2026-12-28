@@ -42,9 +42,6 @@ async function runSave(
     await postProcessPDF({
       pdf,
       output,
-      preflight: undefined,
-      preflightOption: [],
-      image: '',
       cmyk,
       cmykMap: {},
       replaceImage: [],

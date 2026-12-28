@@ -50,9 +50,6 @@ async function savePdf(
   await postProcessPDF({
     pdf: input,
     output,
-    preflight: undefined,
-    preflightOption: [],
-    image: 'vivliostyle/cli',
     cmyk: false,
     cmykMap: {},
     replaceImage: [],

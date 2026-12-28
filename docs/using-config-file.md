@@ -20,7 +20,6 @@ export default defineConfig({
   title: 'My Book Title',
   author: 'John Doe',
   language: 'en',
-  image: 'ghcr.io/vivliostyle/cli:latest',
   entry: ['manuscript.md'],
 });
 ```
@@ -71,7 +70,6 @@ The settings in the configuration file are explained in the comments within the 
 - **workspaceDir**: Specify the directory to save intermediate files. If not specified, the default is the current directory, and the HTML files converted from Markdown will be saved in the same location as the Markdown files. Example: `workspaceDir: '.vivliostyle'`
 - **toc**: If this property is specified, an HTML file `index.html` containing the table of contents will be output. For details, refer to [Creating Table of Contents Page](./toc-page.md).
 - **cover**: If this property is specified, an HTML file `cover.html` for the cover page will be output. For details, refer to [Creating Cover Page](./cover-page.md).
-- **image**: Change the Docker image to use. For details, refer to [Generating with Docker](./special-output-settings.md#generating-with-docker).
 
 ## Handling Multiple Inputs and Outputs at Once
 

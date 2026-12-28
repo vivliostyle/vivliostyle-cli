@@ -34,38 +34,36 @@ WebPub can be used to create publications that can be read on the web. You can a
 vivliostyle build webpub/publication.json -o pdfbook.pdf
 ```
 
-## Generating Print-Ready PDF (PDF/X-1a Format)
+## Generating Print-Ready PDF
 
-- [Example: preflight](https://github.com/vivliostyle/vivliostyle-cli/tree/main/examples/preflight)
+Check the requirements of your print provider first. If it accepts RGB files, submitting the regular PDF output may be the better choice, especially for small print runs.
 
-> [!WARNING]
-> The `preflight: press-ready` and `preflight: press-ready-local` options (`--preflight press-ready`, `--preflight press-ready-local`, `--press-ready`) are deprecated and may be removed in a future major release. See [#949](https://github.com/vivliostyle/vivliostyle-cli/issues/949) for the background and to share your feedback.
+If CMYK or PDF/X is required, use the following features.
 
-To output in PDF/X-1a format suitable for print submission, specify the `--preflight press-ready` option in the `vivliostyle build` command, or specify `preflight: 'press-ready'` in the [configuration file](./using-config-file.md). To use this feature, you need to install [Docker](https://docs.docker.com/get-started/get-docker/) in advance.
+- [CMYK](#cmyk): outputs the CMYK colors specified in the manuscript, and converts the remaining RGB colors and images.
+- [Labeling the PDF as PDF/X](#labeling-the-pdf-as-pdfx): writes the PDF/X identification metadata and the output intent. It does not convert the content.
 
-By specifying the `--preflight-option` option, you can add options to [press-ready](https://github.com/vibranthq/press-ready) that performs this processing.
+> [!NOTE]
+> The `preflight`, `preflightOption`, and `pressReady` options (`--preflight`, `--preflight-option`, `--press-ready`), which converted the output to PDF/X-1a with press-ready, have been removed. The features above are not drop-in replacements: colors and images must be set up as described in each section. See [#949](https://github.com/vivliostyle/vivliostyle-cli/issues/949) for the background.
 
+## Running in a Container
+
+The container image `ghcr.io/vivliostyle/cli` includes Vivliostyle CLI, a browser, and fonts. Running it fixes the output environment, so that the result does not depend on the OS or the fonts of the host. The following is an example with Docker. Run it in the directory that contains `vivliostyle.config.js`.
+
+```sh
+docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build
 ```
-# Output in grayscale
-vivliostyle build manuscript.md --preflight press-ready --preflight-option gray-scale
-# Force outline fonts and output
-vivliostyle build manuscript.md --preflight press-ready --preflight-option enforce-outline
-```
 
-You can also specify the `--preflight press-ready-local` option to execute the output to PDF/X-1a format in the local environment. However, it is generally recommended to execute it in the Docker environment.
+The arguments after the image name are passed to the `vivliostyle` command. To keep the environment fixed, replace `latest` with a specific version.
 
-## Generating with Docker
+Note the following points:
 
-- [Example: render-on-docker](https://github.com/vivliostyle/vivliostyle-cli/tree/main/examples/render-on-docker)
+- The container is isolated from the host environment, so you cannot use fonts installed on the host. For fonts that the image does not include, place local font files and specify them in CSS, or use web fonts such as Google Fonts.
+- Only the mounted directory (the current directory in the example above) can be referenced from the container. All files referenced in the document, such as images, must be included in it.
+- On Linux, if the container cannot write to the mounted directory or the output files are owned by another user, add `--user "$(id -u):$(id -g)"` to the options of `docker run`.
 
-> [!WARNING]
-> The `renderMode: docker` option (`--render-mode docker`) is deprecated and may be removed in a future major release. See [#823](https://github.com/vivliostyle/vivliostyle-cli/issues/823) for the background and to share your feedback.
-
-To specify Docker as the environment for PDF output, use the `--render-mode docker` option in the `vivliostyle build` command (the above option only executes post-processing on Docker, but this option executes all processing on Docker). This option ensures that all processing is executed on Docker, fixing the environment at the time of output and ensuring consistent results across different environments and OS.
-
-When using Docker render mode, please note the following points:
-- Docker is isolated from the host environment, so you cannot use fonts installed on the host. The fonts available by default in the Docker container are limited. You usually need to place local font files and specify them in CSS, or use web fonts such as Google Fonts.
-- The files mounted on Docker are only the project workspace directory (usually the directory containing `vivliostyle.config.js`), and other files cannot be referenced from inside the Docker container. All files referenced in the document, such as images, must be included in the workspace directory.
+> [!NOTE]
+> The `renderMode` and `image` options (`--render-mode`, `--image`), which launched the container from Vivliostyle CLI, have been removed. See [#823](https://github.com/vivliostyle/vivliostyle-cli/issues/823) for the background.
 
 ## Reuse a running Chromium for local PDF builds
 
@@ -118,7 +116,7 @@ export default defineConfig({
 });
 ```
 
-This feature applies the CMYK values specified in the manuscript and separately prepared images to the PDF in post-processing. It requires control over the intended colors and an understanding of how PDF drawing elements are represented; enabling it does not automatically produce colors suited to a printing condition. It does not integrate with [Generating Print-Ready PDF (PDF/X-1a Format)](#generating-print-ready-pdf-pdfx-1a-format).
+This feature applies the CMYK values specified in the manuscript and separately prepared images to the PDF in post-processing. It requires control over the intended colors and an understanding of how PDF drawing elements are represented; enabling it does not automatically produce colors suited to a printing condition.
 
 ### How color replacement works
 

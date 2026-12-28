@@ -392,7 +392,6 @@ export default defineConfig({
   language: \\"en\\",
   size: \\"A5\\",
   theme: \\".\\",
-  image: \\"ghcr.io/vivliostyle/cli:999.0.0\\",
   entry: [
     { rel: \\"contents\\" },
     \\"example/01_typography.md\\",

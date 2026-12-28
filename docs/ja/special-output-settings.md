@@ -34,38 +34,36 @@ WebPub は、Web 上で読むことができる出版物を作るのに使えま
 vivliostyle build webpub/publication.json -o pdfbook.pdf
 ```
 
-## 印刷用 PDF（PDF/X-1a 形式）の生成
+## 印刷用 PDF の生成
 
-- [Example: preflight](https://github.com/vivliostyle/vivliostyle-cli/tree/main/examples/preflight)
+まず、入稿先の印刷所の要件を確認してください。RGB のファイルを受け付けている場合、特に小部数の印刷では、通常の PDF 出力をそのまま入稿するほうが適していることがあります。
 
-> [!WARNING]
-> `preflight: press-ready` および `preflight: press-ready-local` オプション（`--preflight press-ready`、`--preflight press-ready-local`、`--press-ready`）は非推奨となり、将来のメジャーリリースで削除される可能性があります。背景やフィードバックについては [#949](https://github.com/vivliostyle/vivliostyle-cli/issues/949) を参照してください。
+CMYK や PDF/X が必要な場合は、以下の機能を使用します。
 
-`vivliostyle build` コマンドの `--preflight press-ready` オプション、または [構成ファイル](./using-config-file.md) で `preflight: 'press-ready'` を指定すると印刷入稿に適した PDF/X-1a 形式で出力することができます。この機能を使うためには、事前に [Docker](https://docs.docker.jp/get-docker.html) のインストールが必要です。
+- [CMYK](#cmyk): 原稿で指定した CMYK カラーを出力し、残りの RGB の色や画像を変換します。
+- [PDF/X のラベル付け](#pdfx-のラベル付け): PDF/X の識別情報と出力インテントを書き込みます。内容の変換は行いません。
 
-`--preflight-option` オプションを指定すると、この処理を実行する [press-ready](https://github.com/vibranthq/press-ready) に対してオプションを追加できます。
+> [!NOTE]
+> press-ready を使って PDF/X-1a 形式に変換する `preflight`、`preflightOption`、`pressReady` オプション（`--preflight`、`--preflight-option`、`--press-ready`）は削除されました。上記の機能はそのまま置き換えられるものではなく、それぞれの項目の説明に従って色や画像を設定する必要があります。背景については [#949](https://github.com/vivliostyle/vivliostyle-cli/issues/949) を参照してください。
 
+## コンテナでの実行
+
+コンテナイメージ `ghcr.io/vivliostyle/cli` には、Vivliostyle CLI とブラウザ、フォントが含まれています。このイメージで実行すると出力時の環境を固定でき、結果がホストの OS やフォントに左右されなくなります。以下は Docker を使用する例です。`vivliostyle.config.js` を含むディレクトリで実行してください。
+
+```sh
+docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build
 ```
-# グレースケール化して出力
-vivliostyle build manuscript.md --preflight press-ready --preflight-option gray-scale
-# フォントを強制的にアウトライン化して出力
-vivliostyle build manuscript.md --preflight press-ready --preflight-option enforce-outline
-```
 
-また、`--preflight press-ready-local` オプションを指定すると、PDF/X-1a 形式への出力をローカル環境で実行します。ただし、通常は Docker 環境上で実行することをおすすめします。
+イメージ名より後の引数は `vivliostyle` コマンドに渡されます。環境を固定するには、`latest` を特定のバージョンに置き換えてください。
 
-## Docker を利用した生成
+以下の点に注意してください。
 
-- [Example: render-on-docker](https://github.com/vivliostyle/vivliostyle-cli/tree/main/examples/render-on-docker)
+- コンテナはホスト環境から隔離されているため、ホストにインストールされているフォントを利用できません。イメージに含まれないフォントは、ローカルのフォントファイルを配置して CSS で指定するか、Google Fonts などの Web フォントを使用してください。
+- コンテナから参照できるのは、マウントしたディレクトリ（上の例ではカレントディレクトリ）のみです。画像など、ドキュメント内で参照するファイルはすべてこのディレクトリに含める必要があります。
+- Linux で、マウントしたディレクトリにコンテナから書き込めない場合や、出力ファイルの所有者が別のユーザーになる場合は、`docker run` のオプションに `--user "$(id -u):$(id -g)"` を追加してください。
 
-> [!WARNING]
-> `renderMode: docker` オプション（`--render-mode docker`）は非推奨となり、将来のメジャーリリースで削除される可能性があります。背景やフィードバックについては [#823](https://github.com/vivliostyle/vivliostyle-cli/issues/823) を参照してください。
-
-`vivliostyle build` コマンドで `--render-mode docker` オプションを指定すると、PDF 出力時の環境として Docker を指定できます（上記のオプションでは後処理のみ Docker 上で実行しますが、このオプションは全ての処理を Docker 上で実行します）Docker を用いることで出力時の環境を固定できるため、異なる環境・OSでも同じ出力結果となることを保証できます。
-
-Docker render mode を使用する際は、以下の点に注意してください。
-- Docker はホスト環境から隔離されているため、ホストにインストールされているフォントを利用することができません。Docker コンテナで標準で使用できるフォントは限られており、通常はローカルのフォントファイルを配置して CSS で指定するか、Google Fonts などの Web フォントを使用する必要があります。
-- Docker にマウントされるファイルはプロジェクトの workspace directory （通常は `vivliostyle.config.js` を含むディレクトリ）のみで、その他のファイルは Docker コンテナ内部から参照することができない。イメージなどドキュメント内で参照されるファイルは全て workspace directory に含める必要があります。
+> [!NOTE]
+> Vivliostyle CLI からコンテナを起動する `renderMode` と `image` オプション（`--render-mode`、`--image`）は削除されました。背景については [#823](https://github.com/vivliostyle/vivliostyle-cli/issues/823) を参照してください。
 
 ## 起動済みの Chromium をローカルでの PDF 生成に再利用
 
@@ -112,7 +110,7 @@ export default defineConfig({
 });
 ```
 
-この機能は、原稿で指定した CMYK 値や別途用意した画像を PDF に反映するための後処理です。設定するだけで印刷条件に適した色が得られるわけではなく、指定する色と PDF の描画構造を把握して使う必要があります。[印刷用 PDF（PDF/X-1a 形式）の生成](#印刷用-pdfpdfx-1a-形式の生成) とは連携していません。
+この機能は、原稿で指定した CMYK 値や別途用意した画像を PDF に反映するための後処理です。設定するだけで印刷条件に適した色が得られるわけではなく、指定する色と PDF の描画構造を把握して使う必要があります。
 
 ### 色置換の仕組みと対象
 
