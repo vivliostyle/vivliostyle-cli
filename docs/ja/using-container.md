@@ -1,6 +1,6 @@
 # コンテナイメージの利用
 
-コンテナイメージ `ghcr.io/vivliostyle/cli` には、Vivliostyle CLI、Node.js、Chrome、Noto フォントが含まれています。このイメージでビルドすると出力時の環境を固定でき、結果がホストの OS やフォントに左右されなくなります。ホストに Node.js や Vivliostyle CLI をインストールする必要もありません。
+コンテナイメージ `ghcr.io/vivliostyle/cli` には、Vivliostyle CLI、Node.js、Chrome、Noto フォントが含まれています。フォントを含まない軽量な [slim イメージ](#slim-イメージ) もあります。コンテナイメージでビルドすると出力時の環境を固定でき、結果がホストの OS やフォントに左右されなくなります。ホストに Node.js や Vivliostyle CLI をインストールする必要もありません。
 
 このページでは Docker を使用します。事前に [Docker をインストール](https://docs.docker.com/get-started/get-docker/) してください。
 
@@ -44,6 +44,18 @@ docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build manuscrip
 
 同梱されるブラウザもバージョンによって変わります。常に同じ結果を得たい場合は、`12.0.0` のようにバージョンをすべて指定してください。Docker はダウンロード済みのイメージの更新を確認しないため、`latest` などのタグを更新するには `docker pull` を実行します。
 
+### slim イメージ
+
+各タグには、`12.0.0-slim` や `latest-slim` のように末尾に `-slim` を付けた軽量版があります。通常のイメージよりサイズが大幅に小さく、CI のようにイメージを頻繁にダウンロードする環境に向いています。使い方は同じですが、同梱のブラウザでのビルドに必要なものだけが含まれています。
+
+| | 通常 | slim |
+| --- | --- | --- |
+| Noto フォント | 含む | 含まない |
+| 同梱以外のブラウザ | 指定するとダウンロードされる | 非対応 |
+| `apt-get install` によるパッケージの追加 | 可能 | パッケージ管理情報を修復しない限り不可 |
+
+slim イメージは、使用するフォントをすべてプロジェクトで用意している場合に使用してください。フォントのない文字は四角い記号（豆腐）で表示され、ビルドはエラーにならないため、切り替えた際は出力を確認してください。フォントを用意する方法は [フォント](#フォント) を参照してください。迷う場合は通常のイメージを使用してください。
+
 ## `renderMode: docker` からの移行
 
 `renderMode` と `image` オプションは v12 で削除されました。背景については [#823](https://github.com/vivliostyle/vivliostyle-cli/issues/823) を参照してください。構成ファイルからこれらのオプションを取り除き、代わりに `docker run` を使用します。
@@ -79,7 +91,7 @@ docker run --rm -v "$(pwd):/data" --entrypoint /data/node_modules/.bin/vivliosty
 ```
 
 - `npm ci` には `package-lock.json` が必要です。ない場合は、代わりに `npm install` を使用してください。
-- イメージのバージョンは、`package.json` の Vivliostyle CLI のバージョンに合わせてください。異なる場合、Vivliostyle CLI が必要とするブラウザがイメージに含まれず、実行のたびにダウンロードされることがあります。
+- イメージのバージョンは、`package.json` の Vivliostyle CLI のバージョンに合わせてください。異なる場合、Vivliostyle CLI が必要とするブラウザがイメージに含まれず、実行のたびにダウンロードされることがあります。slim イメージでは、この場合ビルドに失敗します。
 - OS によって内容が異なるパッケージがあります。ホストでインストールした `node_modules` がある場合は、削除してからコンテナ内でインストールしてください。逆の場合も同様です。
 
 ## Docker Compose でコマンドを固定する
@@ -102,13 +114,19 @@ docker compose run --rm vivliostyle build
 
 ### フォント
 
-ホストにインストールされているフォントは、コンテナ内では利用できません。イメージには Noto フォントが含まれており、ヒラギノ明朝 ProN や游ゴシックなど主要な日本語フォントの名前は、Noto Serif CJK JP または Noto Sans CJK JP に置き換えられます。その他のフォントを使用するには、フォントファイルをプロジェクトに配置して `@font-face` で指定するか、Web フォントを使用してください。
+ホストにインストールされているフォントは、コンテナ内では利用できません。通常のイメージには Noto フォントが含まれており、ヒラギノ明朝 ProN や游ゴシックなど主要な日本語フォントの名前は、Noto Serif CJK JP または Noto Sans CJK JP に置き換えられます。その他のフォントを使用するには、フォントファイルをプロジェクトに配置して `@font-face` で指定するか、Web フォントを使用してください。
 
 ```css
 @font-face {
   font-family: 'My Font';
   src: url('./fonts/MyFont.woff2') format('woff2');
 }
+```
+
+slim イメージには本文用のフォントが含まれておらず、フォント名の置き換えも行われません。コードブロックや記号のフォントも含め、使用するフォントをすべて用意してください。`@font-face` の代わりに、フォントファイルのディレクトリを `/usr/share/fonts` 以下のディレクトリにマウントし、フォント名で指定することもできます。
+
+```sh
+docker run --rm -v "$(pwd):/data" -v "$(pwd)/fonts:/usr/share/fonts/mounted:ro" ghcr.io/vivliostyle/cli:latest-slim build
 ```
 
 ### ファイルの権限
@@ -123,7 +141,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/data" ghcr.io/vivliostyle
 
 ### ブラウザのバージョン
 
-イメージに含まれるブラウザは、既定のバージョンの Chrome のみです。`browser` オプションで別のブラウザを指定すると、ビルド後にコンテナが削除されるため、実行のたびにダウンロードされます。
+イメージに含まれるブラウザは、既定のバージョンの Chrome のみです。`browser` オプションで別のブラウザを指定すると、通常のイメージでは、ビルド後にコンテナが削除されるため、実行のたびにダウンロードされます。slim イメージは同梱のブラウザにのみ対応しています。
 
 ### メモリと速度
 
@@ -131,7 +149,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/data" ghcr.io/vivliostyle
 
 ## CI での利用
 
-以下は GitHub Actions の例です。
+以下は GitHub Actions の例です。使用するフォントをすべてプロジェクトで用意している場合は、`12.0.0-slim` などの [slim イメージ](#slim-イメージ) を使用するとダウンロード時間を短縮できます。
 
 ```yaml
 name: Build

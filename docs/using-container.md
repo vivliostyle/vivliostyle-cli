@@ -1,6 +1,6 @@
 # Using the Container Image
 
-The container image `ghcr.io/vivliostyle/cli` includes Vivliostyle CLI, Node.js, Chrome, and the Noto fonts. Building with it fixes the output environment, so that the result does not depend on the OS or the fonts of the host. You do not need to install Node.js or Vivliostyle CLI on the host.
+The container image `ghcr.io/vivliostyle/cli` includes Vivliostyle CLI, Node.js, Chrome, and the Noto fonts. A smaller [slim image](#slim-image) without the fonts is also available. Building with it fixes the output environment, so that the result does not depend on the OS or the fonts of the host. You do not need to install Node.js or Vivliostyle CLI on the host.
 
 This page uses Docker. [Install Docker](https://docs.docker.com/get-started/get-docker/) in advance.
 
@@ -44,6 +44,18 @@ The tag of the image corresponds to the version of Vivliostyle CLI.
 
 The bundled browser also changes with the version. To keep getting the same result, specify the full version such as `12.0.0`. Docker does not check for updates of an image that it has already downloaded; run `docker pull` to update tags such as `latest`.
 
+### Slim Image
+
+Each tag has a slim variant with the `-slim` suffix, such as `12.0.0-slim` and `latest-slim`. It is much smaller than the standard image, which suits environments that download the image often, such as CI. The usage is the same, but it contains only what is necessary to build with the bundled browser.
+
+| | Standard | Slim |
+| --- | --- | --- |
+| Noto fonts | Included | Not included |
+| Browsers other than the bundled one | Downloaded when specified | Not supported |
+| Adding packages with `apt-get install` | Possible | Not possible without repairing the package database |
+
+Use the slim image if the project provides all the fonts it uses. Characters without a font are rendered as boxes, and the build does not fail, so check the output when you switch to it. See [Fonts](#fonts) for how to provide fonts. If you are unsure, use the standard image.
+
 ## Migrating from `renderMode: docker`
 
 The `renderMode` and `image` options were removed in v12. See [#823](https://github.com/vivliostyle/vivliostyle-cli/issues/823) for the background. Remove them from the configuration file and use `docker run` instead.
@@ -79,7 +91,7 @@ docker run --rm -v "$(pwd):/data" --entrypoint /data/node_modules/.bin/vivliosty
 ```
 
 - `npm ci` requires `package-lock.json`. If the project does not have it, use `npm install` instead.
-- Use the image of the same version as Vivliostyle CLI in `package.json`. If the versions differ, the browser that Vivliostyle CLI requires may not be in the image and is downloaded on each run.
+- Use the image of the same version as Vivliostyle CLI in `package.json`. If the versions differ, the browser that Vivliostyle CLI requires may not be in the image and is downloaded on each run. With the slim image, the build fails in this case.
 - Some packages differ by OS. If `node_modules` was installed on the host, remove it before installing in the container, and vice versa.
 
 ## Fixing the Command with Docker Compose
@@ -102,13 +114,19 @@ docker compose run --rm vivliostyle build
 
 ### Fonts
 
-Fonts installed on the host are not available in the container. The image includes the Noto fonts, and the names of major Japanese fonts such as Hiragino Mincho ProN and Yu Gothic are replaced with Noto Serif CJK JP or Noto Sans CJK JP. To use other fonts, place the font files in the project and specify them with `@font-face`, or use web fonts.
+Fonts installed on the host are not available in the container. The standard image includes the Noto fonts, and the names of major Japanese fonts such as Hiragino Mincho ProN and Yu Gothic are replaced with Noto Serif CJK JP or Noto Sans CJK JP. To use other fonts, place the font files in the project and specify them with `@font-face`, or use web fonts.
 
 ```css
 @font-face {
   font-family: 'My Font';
   src: url('./fonts/MyFont.woff2') format('woff2');
 }
+```
+
+The slim image includes no fonts for text and does not replace font names, so provide every font that the publication uses, including the fonts for code blocks and symbols. Instead of `@font-face`, you can also mount a directory of font files on a directory under `/usr/share/fonts` and refer to the fonts by name.
+
+```sh
+docker run --rm -v "$(pwd):/data" -v "$(pwd)/fonts:/usr/share/fonts/mounted:ro" ghcr.io/vivliostyle/cli:latest-slim build
 ```
 
 ### File Permissions
@@ -123,7 +141,7 @@ When you run `npm` with `--user`, also add `-e npm_config_cache=/tmp/.npm`, beca
 
 ### Browser Version
 
-The image includes only the default version of Chrome. If you specify another browser with the `browser` option, it is downloaded on each run, because the container is removed after the build.
+The image includes only the default version of Chrome. If you specify another browser with the `browser` option, the standard image downloads it on each run, because the container is removed after the build. The slim image supports only the bundled browser.
 
 ### Memory and Speed
 
@@ -131,7 +149,7 @@ If the build of a large publication stops midway or is extremely slow, increase 
 
 ## Using in CI
 
-The following is an example of GitHub Actions.
+The following is an example of GitHub Actions. If the project provides all the fonts it uses, you can shorten the download by using the [slim image](#slim-image), e.g. `12.0.0-slim`.
 
 ```yaml
 name: Build
