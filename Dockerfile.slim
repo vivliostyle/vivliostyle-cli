@@ -231,7 +231,6 @@ RUN --security=insecure \
     # Disable font hinting (#866)
     --customize-hook='rm "$1/etc/fonts/conf.d/10-hinting-slight.conf"' \
     --customize-hook='ln --symbolic /usr/share/fontconfig/conf.avail/10-hinting-none.conf "$1/etc/fonts/conf.d/10-hinting-none.conf"' \
-    --customize-hook='[ "$BUNDLE_NOTO" != 1 ] || cp /tmp/vs-src/build/fonts.conf "$1/etc/fonts/local.conf"' \
     # Purge every installed package not in RUNTIME_DEPS across several dpkg
     # runs. Because Debian Policy allows maintainer scripts to use essential
     # packages without declaring them as dependencies, dpkg cannot order those
