@@ -883,3 +883,32 @@ describe('extensibility', () => {
     Timeout.HEAVY,
   );
 });
+
+describe('GitHub Actions job container', () => {
+  const ARCHIVE = path.join(DOCKER_FIXTURE_DIR, 'empty.tar.gz');
+
+  // This test keeps actions/checkout runnable when the image is used as a
+  // GitHub Actions job container (`container:`) with `options: --user root`.
+  // Without git in PATH, actions/checkout downloads the repository as a
+  // .tar.gz and extracts it with `tar xz`.
+  // see https://github.com/actions/checkout/blob/v7.0.1/src/git-source-provider.ts#L77-L103
+  // see https://github.com/actions/checkout/blob/v7.0.1/src/github-api-helper.ts#L40-L57
+  it(
+    'extracts a .tar.gz the way actions/checkout does',
+    async () => {
+      await using container = await startIdleContainer({
+        bindMounts: [
+          { source: ARCHIVE, target: '/data/empty.tar.gz', mode: 'ro' },
+        ],
+      });
+      const { exitCode, output } = await sh(
+        container,
+        'tar xz --warning=no-unknown-keyword --overwrite -C "$(mktemp -d)" -f /data/empty.tar.gz',
+        { user: 'root' },
+      );
+      printOnFailure(output);
+      expect(exitCode).toBe(0);
+    },
+    Timeout.LIGHT,
+  );
+});
