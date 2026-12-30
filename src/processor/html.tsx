@@ -568,6 +568,8 @@ body {
   display: block !important;
   visibility: visible !important;
 }
+:root::before, :root::after,
+body::before, body::after,
 [aria-label="Cover"]::before, [aria-label="Cover"]::after {
   content: none !important;
 }

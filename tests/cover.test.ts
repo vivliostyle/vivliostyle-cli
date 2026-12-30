@@ -244,6 +244,9 @@ it('applies root themes to a generated cover', async () => {
   // Must override `!important` declarations in the themes
   expect(implicit.lastElement).toBe('style');
   expect(implicit.style).toMatch(/@page :first \{[^\}]*margin: 0 !important;/v);
+  expect(implicit.style).toMatch(
+    /body::before,[^\{\}]*\{\s*content: none !important;/v,
+  );
   // Nested at-rules in `@page` are errors in EPUBCheck
   expect(implicit.style).not.toMatch(/@page \{[^\}]*@/v);
 
