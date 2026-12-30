@@ -518,6 +518,29 @@ export async function processTocHtml(
   return dom;
 }
 
+/** Resets shared by the page, the root and the body of a generated cover. */
+const COVER_BOX_RESET = `
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: none !important;
+  overflow: visible !important;
+  clip-path: none !important;
+  mask: none !important;
+  opacity: 1 !important;
+  filter: none !important;
+  mix-blend-mode: normal !important;
+  transform: none !important;
+  translate: none !important;
+  rotate: none !important;
+  scale: none !important;
+  zoom: 1 !important;`.slice(1);
+
 /**
  * Styles of a generated cover that inherits the root themes. The themes are
  * applied only for their page size, so everything else that would affect the
@@ -544,29 +567,13 @@ const getThemedCoverHtmlStyle = ({
   display: block !important;
   position: static !important;
   float: none !important;
-  width: auto !important;
-  height: auto !important;
   min-width: 0 !important;
   min-height: 0 !important;
   max-width: none !important;
   max-height: none !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: none !important;
-  background: none !important;
   columns: auto !important;
-  overflow: visible !important;
   contain: none !important;
-  clip-path: none !important;
-  mask: none !important;
-  opacity: 1 !important;
-  filter: none !important;
-  mix-blend-mode: normal !important;
-  transform: none !important;
-  translate: none !important;
-  rotate: none !important;
-  scale: none !important;
-  zoom: 1 !important;
+${COVER_BOX_RESET}
 }
 body {
   break-before: auto !important;
@@ -590,12 +597,7 @@ body::before, body::after,
 ${['', ' :first', ' :left', ' :right']
   .map(
     (pseudoClass) => `@page${pseudoClass} {
-  width: auto !important;
-  height: auto !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: none !important;
-  background: none !important;
+${COVER_BOX_RESET}
   visibility: hidden !important;
 }`,
   )
