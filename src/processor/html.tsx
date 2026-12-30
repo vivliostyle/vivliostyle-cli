@@ -541,25 +541,34 @@ const getThemedCoverHtmlStyle = ({
   break-before: ${pageBreakBefore ?? 'auto'} !important;
 }
 :root, body {
-  margin: 0 !important;
-  padding: 0 !important;
-  border: none !important;
-  background: none !important;
+  display: block !important;
+  position: static !important;
+  float: none !important;
+  width: auto !important;
+  height: auto !important;
   min-width: 0 !important;
   min-height: 0 !important;
   max-width: none !important;
   max-height: none !important;
-  position: static !important;
-  float: none !important;
-  transform: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: none !important;
+  columns: auto !important;
+  overflow: visible !important;
+  contain: none !important;
+  clip-path: none !important;
+  mask: none !important;
   opacity: 1 !important;
   filter: none !important;
+  mix-blend-mode: normal !important;
+  transform: none !important;
+  translate: none !important;
+  rotate: none !important;
+  scale: none !important;
+  zoom: 1 !important;
 }
 body {
-  display: block !important;
-  width: auto !important;
-  height: auto !important;
-  columns: auto !important;
   break-before: auto !important;
   break-after: auto !important;
 }

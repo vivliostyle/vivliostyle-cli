@@ -247,6 +247,9 @@ it('applies root themes to a generated cover', async () => {
   expect(implicit.style).toMatch(
     /body::before,[^\{\}]*\{\s*content: none !important;/v,
   );
+  expect(implicit.style).toMatch(
+    /:root, body \{[^\}]*overflow: visible !important;/v,
+  );
   // Nested at-rules in `@page` are errors in EPUBCheck
   expect(implicit.style).not.toMatch(/@page \{[^\}]*@/v);
 
