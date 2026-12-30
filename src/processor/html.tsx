@@ -518,31 +518,16 @@ export async function processTocHtml(
   return dom;
 }
 
-const PAGE_MARGIN_BOXES = [
-  'top-left-corner',
-  'top-left',
-  'top-center',
-  'top-right',
-  'top-right-corner',
-  'right-top',
-  'right-middle',
-  'right-bottom',
-  'bottom-right-corner',
-  'bottom-right',
-  'bottom-center',
-  'bottom-left',
-  'bottom-left-corner',
-  'left-bottom',
-  'left-middle',
-  'left-top',
-];
-
 /**
  * Styles of a generated cover that inherits the root themes. The themes are
  * applied only for their page size, so everything else that would affect the
  * layout of the cover image is reset. `!important` is required because the
  * stylesheets of the themes come after this style and may use selectors with a
  * higher specificity, such as `@page :first`.
+ *
+ * `visibility: hidden` in the page context is inherited by the page-margin
+ * boxes, and hides page numbers and running heads. Resetting each margin box
+ * would require nested at-rules, which EPUBCheck reports as errors.
  */
 const getThemedCoverHtmlStyle = ({
   pageBreakBefore,
@@ -556,11 +541,13 @@ const getThemedCoverHtmlStyle = ({
   margin: 0 !important;
   padding: 0 !important;
   border: none !important;
+  border-radius: 0 !important;
   background: none !important;
   min-width: 0 !important;
   min-height: 0 !important;
   max-width: none !important;
   max-height: none !important;
+  visibility: visible !important;
 }
 body, [aria-label="Cover"] {
   display: block !important;
@@ -575,6 +562,7 @@ body, [aria-label="Cover"] {
   width: 100vw !important;
   height: 100vh !important;
   object-fit: contain !important;
+  object-position: center !important;
 }
 @page {
   width: auto !important;
@@ -583,7 +571,7 @@ body, [aria-label="Cover"] {
   padding: 0 !important;
   border: none !important;
   background: none !important;
-${PAGE_MARGIN_BOXES.map((name) => `  @${name} { content: none !important; }`).join('\n')}
+  visibility: hidden !important;
 }
 `;
 

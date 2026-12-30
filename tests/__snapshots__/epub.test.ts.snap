@@ -302,11 +302,13 @@ exports[`generate EPUB from vivliostyle.config.js > cover document%.xhtml 1`] = 
         margin: 0 !important;
         padding: 0 !important;
         border: none !important;
+        border-radius: 0 !important;
         background: none !important;
         min-width: 0 !important;
         min-height: 0 !important;
         max-width: none !important;
         max-height: none !important;
+        visibility: visible !important;
       }
       body,
       [aria-label=\\"Cover\\"] {
@@ -322,6 +324,7 @@ exports[`generate EPUB from vivliostyle.config.js > cover document%.xhtml 1`] = 
         width: 100vw !important;
         height: 100vh !important;
         object-fit: contain !important;
+        object-position: center !important;
       }
       @page {
         width: auto !important;
@@ -330,54 +333,7 @@ exports[`generate EPUB from vivliostyle.config.js > cover document%.xhtml 1`] = 
         padding: 0 !important;
         border: none !important;
         background: none !important;
-        @top-left-corner {
-          content: none !important;
-        }
-        @top-left {
-          content: none !important;
-        }
-        @top-center {
-          content: none !important;
-        }
-        @top-right {
-          content: none !important;
-        }
-        @top-right-corner {
-          content: none !important;
-        }
-        @right-top {
-          content: none !important;
-        }
-        @right-middle {
-          content: none !important;
-        }
-        @right-bottom {
-          content: none !important;
-        }
-        @bottom-right-corner {
-          content: none !important;
-        }
-        @bottom-right {
-          content: none !important;
-        }
-        @bottom-center {
-          content: none !important;
-        }
-        @bottom-left {
-          content: none !important;
-        }
-        @bottom-left-corner {
-          content: none !important;
-        }
-        @left-bottom {
-          content: none !important;
-        }
-        @left-middle {
-          content: none !important;
-        }
-        @left-top {
-          content: none !important;
-        }
+        visibility: hidden !important;
       }</style
     ><link
       rel=\\"stylesheet\\"

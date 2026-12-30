@@ -240,9 +240,8 @@ it('applies root themes to a generated cover', async () => {
   const [implicit] = await getCovers({ theme: 'root.css' });
   expect(implicit.links).toEqual(['root.css']);
   expect(implicit.style).toMatch(/@page \{[^@]*margin: 0 !important;/v);
-  expect(implicit.style).toContain(
-    '@bottom-center { content: none !important; }',
-  );
+  // Nested at-rules in `@page` are errors in EPUBCheck
+  expect(implicit.style).not.toMatch(/@page \{[^\}]*@/v);
 
   // Covers in the entry list
   const [generated, themed, unthemed, template] = await getCovers({
