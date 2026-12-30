@@ -231,6 +231,7 @@ it('applies root themes to a generated cover', async () => {
               (el) => el.getAttribute('href'),
             ),
             style: document.querySelector('style[data-vv-style]')?.textContent,
+            lastElement: document.head.lastElementChild?.localName,
           };
         }),
     );
@@ -240,6 +241,9 @@ it('applies root themes to a generated cover', async () => {
   const [implicit] = await getCovers({ theme: 'root.css' });
   expect(implicit.links).toEqual(['root.css']);
   expect(implicit.style).toMatch(/@page \{[^@]*margin: 0 !important;/v);
+  // Must override `!important` declarations in the themes
+  expect(implicit.lastElement).toBe('style');
+  expect(implicit.style).toMatch(/@page :first \{[^\}]*margin: 0 !important;/v);
   // Nested at-rules in `@page` are errors in EPUBCheck
   expect(implicit.style).not.toMatch(/@page \{[^\}]*@/v);
 
@@ -257,6 +261,7 @@ it('applies root themes to a generated cover', async () => {
   expect(generated.links).toEqual(['root.css']);
   expect(generated.style).toContain('break-before: left !important;');
   expect(themed.links).toEqual(['cover.css']);
+  expect(themed.lastElement).toBe('link');
   expect(themed.style).not.toContain('!important');
   expect(unthemed.links).toEqual([]);
   expect(unthemed.style).not.toContain('!important');

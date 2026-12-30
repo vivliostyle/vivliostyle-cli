@@ -521,13 +521,16 @@ export async function processTocHtml(
 /**
  * Styles of a generated cover that inherits the root themes. The themes are
  * applied only for their page size, so everything else that would affect the
- * layout of the cover image is reset. `!important` is required because the
- * stylesheets of the themes come after this style and may use selectors with a
- * higher specificity, such as `@page :first`.
+ * layout of the cover image is reset.
  *
- * `visibility: hidden` in the page context is inherited by the page-margin
- * boxes, and hides page numbers and running heads. Resetting each margin box
- * would require nested at-rules, which EPUBCheck reports as errors.
+ * - This style must come after the stylesheets of the themes. The `@page` rule
+ *   is repeated for the page pseudo-classes so that it also overrides
+ *   `!important` declarations in rules such as `@page :first`.
+ * - `:root` and `body` are not reset with `all`, because their `page` and
+ *   `writing-mode` determine the page counters and the page progression.
+ * - `visibility: hidden` in the page context is inherited by the page-margin
+ *   boxes, and hides page numbers and running heads. Resetting each margin box
+ *   would require nested at-rules, which EPUBCheck reports as errors.
  */
 const getThemedCoverHtmlStyle = ({
   pageBreakBefore,
@@ -537,19 +540,22 @@ const getThemedCoverHtmlStyle = ({
 :root {
   break-before: ${pageBreakBefore ?? 'auto'} !important;
 }
-:root, body, [aria-label="Cover"], [role="doc-cover"] {
+:root, body {
   margin: 0 !important;
   padding: 0 !important;
   border: none !important;
-  border-radius: 0 !important;
   background: none !important;
   min-width: 0 !important;
   min-height: 0 !important;
   max-width: none !important;
   max-height: none !important;
-  visibility: visible !important;
+  position: static !important;
+  float: none !important;
+  transform: none !important;
+  opacity: 1 !important;
+  filter: none !important;
 }
-body, [aria-label="Cover"] {
+body {
   display: block !important;
   width: auto !important;
   height: auto !important;
@@ -557,14 +563,22 @@ body, [aria-label="Cover"] {
   break-before: auto !important;
   break-after: auto !important;
 }
-[role="doc-cover"] {
+[aria-label="Cover"], [role="doc-cover"] {
+  all: initial !important;
   display: block !important;
+  visibility: visible !important;
+}
+[aria-label="Cover"]::before, [aria-label="Cover"]::after {
+  content: none !important;
+}
+[role="doc-cover"] {
   width: 100vw !important;
   height: 100vh !important;
   object-fit: contain !important;
-  object-position: center !important;
 }
-@page {
+${['', ' :first', ' :left', ' :right']
+  .map(
+    (pseudoClass) => `@page${pseudoClass} {
   width: auto !important;
   height: auto !important;
   margin: 0 !important;
@@ -572,7 +586,9 @@ body, [aria-label="Cover"] {
   border: none !important;
   background: none !important;
   visibility: hidden !important;
-}
+}`,
+  )
+  .join('\n')}
 `;
 
 const getCoverHtmlStyle = ({
@@ -649,6 +665,10 @@ export async function processCoverHtml(
       : getCoverHtmlStyle(styleOptions);
     if (textContent) {
       style.textContent = textContent;
+      if (inheritsRootThemes) {
+        // Place the style after the stylesheets of the themes to override them
+        document.head.append(style);
+      }
     } else {
       style.remove();
     }
