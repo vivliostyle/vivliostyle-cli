@@ -5,6 +5,7 @@ import { vol } from 'memfs';
 import { assert, beforeEach, expect, it } from 'vitest';
 
 import { isWebPubConfig } from '../src/config/resolve.js';
+import type { BuildTask } from '../src/config/schema.js';
 import { transformManuscript } from '../src/processor/compile.js';
 import { formatHtml, getTaskConfig, runCommand } from './command-util.js';
 
@@ -199,4 +200,71 @@ it('customize cover page', async () => {
   expect(
     backDocument.querySelector('img[role="doc-cover"]')!.getAttribute('alt'),
   ).toBe('back cover');
+});
+
+it('applies root themes to a generated cover', async () => {
+  vol.fromJSON({
+    '/work/foo.md': '',
+    '/work/arch.jpg': '',
+    '/work/template.html':
+      '<html><head></head><body><img role="doc-cover" /></body></html>',
+    '/work/root.css': '',
+    '/work/cover.css': '',
+  });
+  const getCovers = async (config: Partial<BuildTask>) => {
+    const resolved = await getTaskConfig(['build'], '/work', {
+      title: 'Book title',
+      entry: 'foo.md',
+      cover: 'arch.jpg',
+      ...config,
+    });
+    assert(isWebPubConfig(resolved));
+    return Promise.all(
+      resolved.entries
+        .filter(({ rel }) => rel === 'cover')
+        .map(async (entry) => {
+          const content = await transformManuscript(entry, resolved);
+          assert(content);
+          const { document } = new JSDOM(content).window;
+          return {
+            links: [...document.querySelectorAll('link[rel="stylesheet"]')].map(
+              (el) => el.getAttribute('href'),
+            ),
+            style: document.querySelector('style[data-vv-style]')?.textContent,
+          };
+        }),
+    );
+  };
+
+  // The cover added by the `cover` option
+  const [implicit] = await getCovers({ theme: 'root.css' });
+  expect(implicit.links).toEqual(['root.css']);
+  expect(implicit.style).toMatch(/@page \{[^@]*margin: 0 !important;/v);
+  expect(implicit.style).toContain(
+    '@bottom-center { content: none !important; }',
+  );
+
+  // Covers in the entry list
+  const [generated, themed, unthemed, template] = await getCovers({
+    theme: 'root.css',
+    entry: [
+      { rel: 'cover', output: 'a.html', pageBreakBefore: 'left' },
+      { rel: 'cover', output: 'b.html', theme: 'cover.css' },
+      { rel: 'cover', output: 'c.html', theme: [] },
+      { rel: 'cover', output: 'd.html', path: 'template.html' },
+      'foo.md',
+    ],
+  });
+  expect(generated.links).toEqual(['root.css']);
+  expect(generated.style).toContain('break-before: left !important;');
+  expect(themed.links).toEqual(['cover.css']);
+  expect(themed.style).not.toContain('!important');
+  expect(unthemed.links).toEqual([]);
+  expect(unthemed.style).not.toContain('!important');
+  expect(template.links).toEqual([]);
+
+  // No root themes
+  const [noTheme] = await getCovers({});
+  expect(noTheme.links).toEqual([]);
+  expect(noTheme.style).not.toContain('!important');
 });

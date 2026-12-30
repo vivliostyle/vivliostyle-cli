@@ -292,19 +292,97 @@ exports[`generate EPUB from vivliostyle.config.js > cover document%.xhtml 1`] = 
   ><head
     ><meta charset=\\"utf-8\\" /><title></title
     ><style data-vv-style=\\"\\">
-      body {
-        margin: 0;
+      :root {
+        break-before: auto !important;
+      }
+      :root,
+      body,
+      [aria-label=\\"Cover\\"],
+      [role=\\"doc-cover\\"] {
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        background: none !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        max-width: none !important;
+        max-height: none !important;
+      }
+      body,
+      [aria-label=\\"Cover\\"] {
+        display: block !important;
+        width: auto !important;
+        height: auto !important;
+        columns: auto !important;
+        break-before: auto !important;
+        break-after: auto !important;
       }
       [role=\\"doc-cover\\"] {
-        display: block;
-        width: 100vw;
-        height: 100vh;
-        object-fit: contain;
+        display: block !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        object-fit: contain !important;
       }
       @page {
-        margin: 0;
-      }
-    </style></head
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        background: none !important;
+        @top-left-corner {
+          content: none !important;
+        }
+        @top-left {
+          content: none !important;
+        }
+        @top-center {
+          content: none !important;
+        }
+        @top-right {
+          content: none !important;
+        }
+        @top-right-corner {
+          content: none !important;
+        }
+        @right-top {
+          content: none !important;
+        }
+        @right-middle {
+          content: none !important;
+        }
+        @right-bottom {
+          content: none !important;
+        }
+        @bottom-right-corner {
+          content: none !important;
+        }
+        @bottom-right {
+          content: none !important;
+        }
+        @bottom-center {
+          content: none !important;
+        }
+        @bottom-left {
+          content: none !important;
+        }
+        @bottom-left-corner {
+          content: none !important;
+        }
+        @left-bottom {
+          content: none !important;
+        }
+        @left-middle {
+          content: none !important;
+        }
+        @left-top {
+          content: none !important;
+        }
+      }</style
+    ><link
+      rel=\\"stylesheet\\"
+      type=\\"text/css\\"
+      href=\\"../escape%20check%25.css\\" /></head
   ><body
     ><section role=\\"region\\" aria-label=\\"Cover\\"
       ><img

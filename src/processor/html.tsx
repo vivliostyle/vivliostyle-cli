@@ -518,6 +518,75 @@ export async function processTocHtml(
   return dom;
 }
 
+const PAGE_MARGIN_BOXES = [
+  'top-left-corner',
+  'top-left',
+  'top-center',
+  'top-right',
+  'top-right-corner',
+  'right-top',
+  'right-middle',
+  'right-bottom',
+  'bottom-right-corner',
+  'bottom-right',
+  'bottom-center',
+  'bottom-left',
+  'bottom-left-corner',
+  'left-bottom',
+  'left-middle',
+  'left-top',
+];
+
+/**
+ * Styles of a generated cover that inherits the root themes. The themes are
+ * applied only for their page size, so everything else that would affect the
+ * layout of the cover image is reset. `!important` is required because the
+ * stylesheets of the themes come after this style and may use selectors with a
+ * higher specificity, such as `@page :first`.
+ */
+const getThemedCoverHtmlStyle = ({
+  pageBreakBefore,
+}: {
+  pageBreakBefore?: 'recto' | 'verso' | 'left' | 'right';
+}) => `
+:root {
+  break-before: ${pageBreakBefore ?? 'auto'} !important;
+}
+:root, body, [aria-label="Cover"], [role="doc-cover"] {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: none !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+}
+body, [aria-label="Cover"] {
+  display: block !important;
+  width: auto !important;
+  height: auto !important;
+  columns: auto !important;
+  break-before: auto !important;
+  break-after: auto !important;
+}
+[role="doc-cover"] {
+  display: block !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  object-fit: contain !important;
+}
+@page {
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: none !important;
+${PAGE_MARGIN_BOXES.map((name) => `  @${name} { content: none !important; }`).join('\n')}
+}
+`;
+
 const getCoverHtmlStyle = ({
   pageBreakBefore,
 }: {
@@ -575,17 +644,21 @@ export async function processCoverHtml(
   {
     imageSrc,
     imageAlt,
+    inheritsRootThemes = false,
     styleOptions = {},
   }: {
     imageSrc: string;
     imageAlt: string;
+    inheritsRootThemes?: boolean;
     styleOptions?: Parameters<typeof getCoverHtmlStyle>[0];
   },
 ): Promise<JSDOM> {
   const { document } = dom.window;
   const style = document.querySelector('style[data-vv-style]');
   if (style) {
-    const textContent = getCoverHtmlStyle(styleOptions);
+    const textContent = inheritsRootThemes
+      ? getThemedCoverHtmlStyle(styleOptions)
+      : getCoverHtmlStyle(styleOptions);
     if (textContent) {
       style.textContent = textContent;
     } else {

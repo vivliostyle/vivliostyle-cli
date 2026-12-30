@@ -358,6 +358,7 @@ export async function transformManuscript(
         coverEntry.coverImageSrc,
       ),
       imageAlt: coverEntry.coverImageAlt,
+      inheritsRootThemes: coverEntry.inheritsRootThemes,
       styleOptions: coverEntry,
     });
   }

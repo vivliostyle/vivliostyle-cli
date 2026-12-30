@@ -46,9 +46,16 @@ Object {
     Object {
       "coverImageAlt": "Cover image alt",
       "coverImageSrc": "__WORKSPACE__/tests/fixtures/config/cover.png",
+      "inheritsRootThemes": true,
       "rel": "cover",
       "target": "__WORKSPACE__/tests/fixtures/config/workspaceDir/mycover.html",
-      "themes": Array [],
+      "themes": Array [
+        Object {
+          "location": "https://myTheme.example.com",
+          "name": "myTheme.example.com",
+          "type": "uri",
+        },
+      ],
       "title": "myTitle",
     },
     Object {
@@ -252,9 +259,19 @@ Object {
     Object {
       "coverImageAlt": "Cover image alt",
       "coverImageSrc": "__WORKSPACE__/tests/fixtures/config/cover.png",
+      "inheritsRootThemes": true,
       "rel": "cover",
       "target": "__WORKSPACE__/tests/fixtures/config/workspaceDir/mycover.html",
-      "themes": Array [],
+      "themes": Array [
+        Object {
+          "importPath": undefined,
+          "location": "__WORKSPACE__/tests/fixtures/config/workspaceDir/themes/node_modules/debug-theme",
+          "name": "debug-theme",
+          "registry": false,
+          "specifier": "__WORKSPACE__/tests/fixtures/themes/debug-theme",
+          "type": "package",
+        },
+      ],
       "title": "title",
     },
     Object {
