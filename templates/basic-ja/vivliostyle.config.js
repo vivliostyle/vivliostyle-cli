@@ -19,7 +19,6 @@ export default defineConfig({
     {
       rel: "cover",
       path: "drafts/01_cover.md",
-      output: "cover.html",
       theme: ["styles/cover.css", "styles/custom.css"],
     },
     { rel: "contents" },
