@@ -6,6 +6,7 @@ import './mocks/tmp.js';
 import './mocks/fetch.js';
 import type { VivliostyleConfigSchema } from '../src/config/schema.js';
 import { getWebPubResourceMatcher } from '../src/processor/asset.js';
+import { parseXhtml } from '../src/processor/dom.js';
 import { formatHtml, runCommand, toTree } from './command-util.js';
 
 const mockedThemeModule = vi.hoisted(() => ({
@@ -320,6 +321,19 @@ it('retrieves subresources and reports missing ones', async () => {
       .map((v) => v.replace('remote/doc/', ''))
       .toSorted(),
   ).toEqual(expected);
+});
+
+it('keeps an XHTML entry well-formed', async () => {
+  vol.fromJSON({
+    '/work/input/index.xhtml': `<?xml version="1.0" encoding="UTF-8"?>
+      <html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title><meta charset="utf-8"/></head><body><br/></body></html>`,
+  });
+  await runCommand(['build', 'input/index.xhtml', '-o', 'output'], {
+    cwd: '/work',
+  });
+  const xhtml = vol.readFileSync('/work/output/index.xhtml', 'utf8') as string;
+  expect(xhtml).toContain('rel="publication"');
+  expect(() => parseXhtml(xhtml)).not.toThrow();
 });
 
 it('does not write remote resources outside of the output directory', async () => {

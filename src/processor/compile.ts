@@ -32,12 +32,7 @@ import {
   resolvePackageCssSubpath,
   resolvePostcssConfig,
 } from './css.js';
-import {
-  type HtmlDocument,
-  parseHtml,
-  serializeHtml,
-  serializeXhtml,
-} from './dom.js';
+import { type HtmlDocument, parseHtml, serializeDocument } from './dom.js';
 import {
   generateDefaultCoverHtml,
   generateDefaultTocHtml,
@@ -348,10 +343,7 @@ export async function transformManuscript(
     });
   }
 
-  const html =
-    content.contentType === 'application/xhtml+xml'
-      ? serializeXhtml(content)
-      : serializeHtml(content);
+  const html = serializeDocument(content);
   const htmlBuffer = Buffer.from(html, 'utf8');
   if (
     !source ||

@@ -5,12 +5,7 @@ import upath from 'upath';
 import MIMEType from 'whatwg-mimetype';
 
 import { Logger } from '../logger.js';
-import {
-  isValidUri,
-  pathContains,
-  toError,
-  writeFileIfChanged,
-} from '../util.js';
+import { isValidUri, toError, writeFileIfChanged } from '../util.js';
 import { collectCssImportSpecifiers } from './css.js';
 import {
   getAttribute,
@@ -45,7 +40,9 @@ export function resolveOutputPath(
   localPath: string,
 ): string {
   const outputPath = upath.join(outputDir, localPath);
-  if (!pathContains(outputDir, outputPath)) {
+  const relPath = upath.relative(outputDir, outputPath);
+  // File names can also start with dots, such as `...draft.html`
+  if (relPath === '' || /^\.\.(?:\/|$)/v.test(relPath)) {
     throw new Error(
       `Refused to access a path outside of the output directory: ${localPath}`,
     );
@@ -61,23 +58,62 @@ function parseMimeType(contentType: string | undefined): MIMEType | undefined {
   }
 }
 
-function decodeText(body: Buffer, charset: string | undefined): string {
-  const head = body.subarray(0, 1024).toString('latin1');
-  const label = head.startsWith('\u00FE\u00FF')
-    ? 'utf-16be'
-    : head.startsWith('\u00FF\u00FE')
-      ? 'utf-16le'
-      : (charset ??
-        head.match(
-          /<(?:meta\s[^>]*charset|\?xml\s[^>]*encoding)\s*=\s*["']?\s*(?<label>[^\s"'\/>;]+)/iv,
-        )?.groups?.label ??
-        'utf-8');
+function getBomCharset(head: string): string | undefined {
+  if (head.startsWith('\u00EF\u00BB\u00BF')) {
+    return 'utf-8';
+  }
+  if (head.startsWith('\u00FE\u00FF')) {
+    return 'utf-16be';
+  }
+  return head.startsWith('\u00FF\u00FE') ? 'utf-16le' : undefined;
+}
+
+function getDeclaredCharset(head: string): string | undefined {
+  const xmlEncoding = head.match(
+    /^\s*<\?xml\s[^>]*?encoding\s*=\s*["']\s*(?<label>[^\s"']+)/v,
+  )?.groups?.label;
+  if (xmlEncoding) {
+    return xmlEncoding;
+  }
+  for (const element of walkElements(parseHtml(head).root)) {
+    if (element.tagName !== 'meta') {
+      continue;
+    }
+    const isContentType =
+      getAttribute(element, 'http-equiv')?.trim().toLowerCase() ===
+      'content-type';
+    const charset =
+      getAttribute(element, 'charset') ??
+      (isContentType
+        ? getAttribute(element, 'content')?.match(
+            /charset\s*=\s*["']?\s*(?<label>[^\s"';]+)/iv,
+          )?.groups?.label
+        : undefined);
+    if (charset) {
+      return charset;
+    }
+  }
+  return undefined;
+}
+
+function createTextDecoder(label: string | undefined): TextDecoder {
   try {
-    return new TextDecoder(label).decode(body);
+    return new TextDecoder(label);
   } catch {
     Logger.debug(`Unsupported character encoding: ${label}`);
-    return new TextDecoder().decode(body);
+    return new TextDecoder();
   }
+}
+
+function decodeText(body: Buffer, charset: string | undefined): string {
+  const head = body.subarray(0, 1024).toString('latin1');
+  const knownCharset = getBomCharset(head) ?? charset;
+  let decoder = createTextDecoder(knownCharset ?? getDeclaredCharset(head));
+  // A declaration that is readable as ASCII cannot be encoded in UTF-16
+  if (!knownCharset && decoder.encoding.startsWith('utf-16')) {
+    decoder = new TextDecoder();
+  }
+  return decoder.decode(body);
 }
 
 function resolveFetchableUrl(url: string, baseUrl: string): string | undefined {
@@ -85,6 +121,16 @@ function resolveFetchableUrl(url: string, baseUrl: string): string | undefined {
   return resolved && /^(?:https?|file):$/v.test(resolved.protocol)
     ? resolved.href
     : undefined;
+}
+
+// The error thrown by fetch only says "fetch failed" and keeps the reason in
+// its cause
+function getFetchErrorReason(error: unknown): string {
+  const { message, cause } = toError(error);
+  if (cause instanceof AggregateError) {
+    return cause.errors.map((e) => toError(e).message).join(', ');
+  }
+  return (cause instanceof Error && cause.message) || message;
 }
 
 async function requestResource(
@@ -95,7 +141,15 @@ async function requestResource(
   if (url.startsWith('file:')) {
     return { url, body: await fs.promises.readFile(fileURLToPath(url)) };
   }
-  const response = await fetch(url, referrer ? { referrer } : {});
+  const rethrow = (error: unknown): never => {
+    throw new Error(
+      `Resource was not loaded. ${getFetchErrorReason(error)} (${url})`,
+      { cause: error },
+    );
+  };
+  const response = await fetch(url, referrer ? { referrer } : {}).catch(
+    rethrow,
+  );
   if (!response.ok) {
     throw new Error(
       `Resource was not loaded. Status: ${response.status} (${url})`,
@@ -103,33 +157,61 @@ async function requestResource(
   }
   return {
     url: response.url || url,
-    body: Buffer.from(await response.arrayBuffer()),
+    body: Buffer.from(await response.arrayBuffer().catch(rethrow)),
     contentType: response.headers.get('content-type') ?? undefined,
   };
+}
+
+function parseDocument(resource: FetchedResource, src: string): HtmlDocument {
+  if (resource.url.startsWith('file:')) {
+    const text = decodeText(resource.body, 'utf-8');
+    return src.endsWith('.xhtml') || src.endsWith('.xml')
+      ? parseXhtml(text, resource.url)
+      : parseHtml(text, resource.url);
+  }
+  const mimeType = parseMimeType(resource.contentType);
+  const text = decodeText(
+    resource.body,
+    mimeType?.parameters.get('charset') ?? undefined,
+  );
+  if (!mimeType || mimeType.isHTML()) {
+    return parseHtml(text, resource.url);
+  }
+  if (mimeType.isXML()) {
+    return parseXhtml(text, resource.url);
+  }
+  throw new Error(
+    `The content is not an HTML document: ${src} (${mimeType.essence})`,
+  );
 }
 
 export class ResourceLoader {
   #resources = new Map<string, Promise<FetchedResource>>();
 
-  fetch(url: string, referrer?: string): Promise<FetchedResource> {
+  static #toKey(url: string): string {
     const key = new URL(url);
     key.hash = '';
-    const cached = this.#resources.get(key.href);
+    return key.href;
+  }
+
+  fetch(url: string, referrer?: string): Promise<FetchedResource> {
+    const key = ResourceLoader.#toKey(url);
+    const cached = this.#resources.get(key);
     if (cached) {
       return cached;
     }
     const resource = requestResource(
-      key.href,
+      key,
       referrer && /^https?:/v.test(referrer) ? referrer : undefined,
     );
     // Failures are reported when the resources are saved
     resource.catch(() => {});
-    this.#resources.set(key.href, resource);
+    this.#resources.set(key, resource);
     return resource;
   }
 
   setResource(url: string, resource: FetchedResource): void {
-    this.#resources.set(url, Promise.resolve(resource));
+    this.#resources.set(ResourceLoader.#toKey(url), Promise.resolve(resource));
   }
 
   async loadDocument(src: string): Promise<HtmlDocument> {
@@ -145,32 +227,13 @@ export class ResourceLoader {
       return parseHtml(body.toString('utf8'), dummyUrl);
     }
 
-    const resource = await this.fetch(url.href);
-    if (url.protocol === 'file:') {
-      const text = decodeText(resource.body, 'utf-8');
-      return src.endsWith('.xhtml') || src.endsWith('.xml')
-        ? parseXhtml(text, resource.url)
-        : parseHtml(text, resource.url);
-    }
-    const mimeType = parseMimeType(resource.contentType);
-    const text = decodeText(
-      resource.body,
-      mimeType?.parameters.get('charset') ?? undefined,
-    );
-    if (!mimeType || mimeType.isHTML()) {
-      return parseHtml(text, resource.url);
-    }
-    if (mimeType.isXML()) {
-      return parseXhtml(text, resource.url);
-    }
-    throw new Error(
-      `The content is not an HTML document: ${src} (${mimeType.essence})`,
-    );
+    return parseDocument(await this.fetch(url.href), src);
   }
 
   async fetchSubresources(
     document: HtmlDocument,
     isTarget: (url: string) => boolean,
+    visitedDocuments = new Set([document.url]),
   ): Promise<void> {
     const baseUrl = getBaseUrl(document);
 
@@ -208,6 +271,23 @@ export class ResourceLoader {
       }
     };
 
+    const fetchFrame = async (specifier: string | undefined): Promise<void> => {
+      const resource = await fetchFrom(specifier, baseUrl);
+      if (!resource || visitedDocuments.has(resource.url)) {
+        return;
+      }
+      visitedDocuments.add(resource.url);
+      let frameDocument: HtmlDocument;
+      try {
+        frameDocument = parseDocument(resource, resource.url);
+      } catch (error) {
+        // Frames can also embed other formats such as images and PDF
+        Logger.debug('Skipped the subresources of a frame', error);
+        return;
+      }
+      await this.fetchSubresources(frameDocument, isTarget, visitedDocuments);
+    };
+
     const tasks: Promise<unknown>[] = [];
     for (const element of walkElements(document.root)) {
       switch (element.tagName) {
@@ -224,9 +304,11 @@ export class ResourceLoader {
           tasks.push(fetchImports(getTextContent(element), baseUrl));
           break;
         case 'img':
+          tasks.push(fetchFrom(getAttribute(element, 'src'), baseUrl));
+          break;
         case 'iframe':
         case 'frame':
-          tasks.push(fetchFrom(getAttribute(element, 'src'), baseUrl));
+          tasks.push(fetchFrame(getAttribute(element, 'src')));
           break;
         default:
           break;

@@ -5,6 +5,7 @@ import serializeToXml from 'w3c-xmlserializer';
 import { XML_DECLARATION } from '../src/constants.js';
 import {
   createElement,
+  findAllElements,
   findElement,
   getAttribute,
   getBody,
@@ -82,6 +83,21 @@ describe('serialization matches the DOM', () => {
       `${XML_DECLARATION}\n${serializeToXml(dom.window.document)}`,
     );
   });
+});
+
+it.each([
+  ['HTML', parseHtml],
+  ['XHTML', parseXhtml],
+])('does not find elements in templates of %s', (_, parseDocument) => {
+  const document = parseDocument(
+    '<html xmlns="http://www.w3.org/1999/xhtml"><head></head><body><template><h1>a</h1></template><h1>b</h1></body></html>',
+  );
+  expect(findAllElements(document, (el) => el.tagName === 'h1')).toHaveLength(
+    1,
+  );
+  expect(serializeXhtml(document)).toContain(
+    '<template><h1>a</h1></template><h1>b</h1>',
+  );
 });
 
 it('rejects malformed XHTML', () => {

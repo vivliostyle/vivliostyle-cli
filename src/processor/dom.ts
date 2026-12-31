@@ -126,7 +126,17 @@ export function parseXhtml(xml: string, url = 'about:blank'): HtmlDocument {
       element.prefix = tag.prefix;
     }
     append(element);
-    stack.push(element);
+    if (tag.local === 'template' && element.namespaceURI === HTML_NS) {
+      const content = defaultTreeAdapter.createDocumentFragment();
+      defaultTreeAdapter.setTemplateContent(
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the element is a <template>
+        element as DefaultTreeAdapterTypes.Template,
+        content,
+      );
+      stack.push(content);
+    } else {
+      stack.push(element);
+    }
   });
   parser.on('closetag', () => {
     stack.pop();
@@ -193,6 +203,12 @@ function toDomNode(node: HtmlNode): object {
 export function serializeXhtml({ root }: HtmlDocument): string {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   return `${XML_DECLARATION}\n${serializeToXml(toDomNode(root) as Node)}`;
+}
+
+export function serializeDocument(document: HtmlDocument): string {
+  return document.contentType === 'application/xhtml+xml'
+    ? serializeXhtml(document)
+    : serializeHtml(document);
 }
 
 export function isElement(node: HtmlNode): node is HtmlElement {

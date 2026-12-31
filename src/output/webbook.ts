@@ -37,7 +37,7 @@ import {
   getParentElement,
   getTitle,
   type HtmlDocument,
-  serializeHtml,
+  serializeDocument,
   walkElements,
 } from '../processor/dom.js';
 import { fetchLinkedPublicationManifest } from '../processor/html.js';
@@ -547,7 +547,11 @@ export async function supplyWebPublicationManifestForWebbook({
       ),
     }),
   );
-  await fs.promises.writeFile(entryHtmlFile, serializeHtml(document), 'utf8');
+  await fs.promises.writeFile(
+    entryHtmlFile,
+    serializeDocument(document),
+    'utf8',
+  );
 
   Logger.debug(
     'Generated publication manifest from HTML',

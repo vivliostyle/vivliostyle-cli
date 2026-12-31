@@ -54,7 +54,17 @@ it.each([
   ],
   ['default', '<title>日本</title>', 'text/html'],
   ['unknown charset', '<title>日本</title>', 'text/html; charset=foo'],
-  ['UTF-8 BOM', '\uFEFF<title>日本</title>', 'text/html'],
+  ['UTF-8 BOM', '\uFEFF<title>日本</title>', 'text/html; charset=ISO-8859-1'],
+  [
+    'UTF-16 declared in ASCII',
+    '<meta charset="utf-16"><title>日本</title>',
+    'text/html',
+  ],
+  [
+    'charset outside of declarations',
+    '<!-- <meta charset="shift_jis"> --><meta name="description" content="charset=shift_jis"><title>日本</title>',
+    'text/html',
+  ],
 ])('decodes remote documents: %s', async (_, body, contentType) => {
   stubFetch(body, contentType);
   const document = await new ResourceLoader().loadDocument(
@@ -94,6 +104,57 @@ it('resolves subresources against the redirected URL and fetches them once', asy
   ]);
 });
 
+it('collects subresources of nested frames', async () => {
+  const pages: Record<string, [body: string, contentType: string]> = {
+    'https://example.com/': ['<iframe src="a/"></iframe>', 'text/html'],
+    'https://example.com/a/': [
+      '<link rel="stylesheet" href="a.css"><iframe src="/"></iframe>',
+      'text/html',
+    ],
+    'https://example.com/a/a.css': ['', 'text/css'],
+  };
+  const fetch = vi.fn<(url: string) => Promise<Response>>((url) => {
+    const [body, contentType] = pages[url];
+    return Promise.resolve(
+      new Response(body, { headers: { 'content-type': contentType } }),
+    );
+  });
+  vi.stubGlobal('fetch', fetch);
+  const loader = new ResourceLoader();
+  const document = await loader.loadDocument('https://example.com/');
+  await loader.fetchSubresources(document, () => true);
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    'https://example.com/',
+    'https://example.com/a/',
+    'https://example.com/a/a.css',
+  ]);
+});
+
+it('replaces a resource regardless of the URL notation', async () => {
+  stubFetch('original');
+  const loader = new ResourceLoader();
+  await loader.fetch('https://example.com/日本.html');
+  loader.setResource('https://example.com/日本.html#a', {
+    url: 'https://example.com/',
+    body: Buffer.from('replaced'),
+  });
+  const { body } = await loader.fetch('https://example.com/日本.html');
+  expect(body.toString()).toBe('replaced');
+});
+
+it('reports the reason of network errors', async () => {
+  vi.stubGlobal('fetch', () =>
+    Promise.reject(
+      new TypeError('fetch failed', {
+        cause: new Error('connect ECONNREFUSED'),
+      }),
+    ),
+  );
+  await expect(
+    new ResourceLoader().loadDocument('https://example.com/a.html'),
+  ).rejects.toThrow('connect ECONNREFUSED (https://example.com/a.html)');
+});
+
 it('keeps commas in data URLs', async () => {
   const document = await new ResourceLoader().loadDocument(
     'data:text/html,<title>a,b,c</title>',
@@ -110,8 +171,10 @@ it.each(['../a.html', '..\\a.html', '/b\\..\\..\\a.html', '.'])(
   },
 );
 
-it('resolves output paths under the output directory', () => {
-  expect(resolveOutputPath('/work/output', '/a/b.html')).toBe(
-    '/work/output/a/b.html',
-  );
+it.each([
+  ['/a/b.html', '/work/output/a/b.html'],
+  ['...draft.html', '/work/output/...draft.html'],
+  ['..a/b.html', '/work/output/..a/b.html'],
+])('resolves an output path: %s', (localPath, expected) => {
+  expect(resolveOutputPath('/work/output', localPath)).toBe(expected);
 });

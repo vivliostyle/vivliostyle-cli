@@ -10,6 +10,9 @@ it.each([
   '<img src="a.png" srcset="b.png 2x" alt="c">',
   '<math display="inline"><msup><mi>x</mi><mn>2</mn></msup></math>',
   '<svg viewBox="0 0 1 1"><path d="M0 0" stroke-width="2"></path></svg>',
+  '<math><mtable columnlines="solid"><mtr><mtd columnspan="2"><mo largeop="true">x</mo></mtd></mtr></mtable></math>',
+  '<svg><filter id="a"><feGaussianBlur stdDeviation="2"></feGaussianBlur></filter><rect filter="url(#a)"></rect></svg>',
+  '<svg><image href="data:image/png;base64,AA"></image><image xlink:href="a.png"></image></svg>',
   'a &#x26; b &#x3C; c',
 ])('keeps %s', (html) => {
   expect(sanitizeHtml(html)).toBe(html);
@@ -20,6 +23,11 @@ it.each([
   ['<b onclick="alert(1)">a</b>', '<b>a</b>'],
   ['<a href="javascript:alert(1)">a</a>', '<a>a</a>'],
   ['<a href=" java\nscript:alert(1)">a</a>', '<a>a</a>'],
+  ['<a href="data:text/html,b">a</a>', '<a>a</a>'],
+  [
+    '<svg><image xlink:href="javascript:a"/></svg>',
+    '<svg><image></image></svg>',
+  ],
   ['<iframe src="a.html"></iframe>a', 'a'],
   ['<x-foo>a</x-foo>', 'a'],
   ['a<!-- b -->', 'a'],
