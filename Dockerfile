@@ -105,17 +105,12 @@ RUN ln -s /opt/vivliostyle-cli/dist/cli.js /usr/local/bin/vivliostyle \
   && ln -s /opt/vivliostyle-cli/dist/cli.js /usr/local/bin/vs
 
 # Install Noto fonts
-COPY build/fonts.conf /tmp/fonts.conf
 ARG BUNDLE_NOTO=1
 RUN set -x \
   && if [ "$BUNDLE_NOTO" = 1 ]; then \
     apt-get update -qq \
     && apt-get install -y -qq fonts-noto \
-    && mkdir -p /etc/fonts \
-    && cp /tmp/fonts.conf /etc/fonts/local.conf \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*; \
-  else \
-    rm -f /tmp/fonts.conf; \
   fi
 
 USER vivliostyle

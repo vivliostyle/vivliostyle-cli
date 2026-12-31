@@ -1,0 +1,7 @@
+{
+  "title": "EPUBCheck fixture",
+  "author": "Vivliostyle",
+  "language": "en",
+  "entry": "manuscript.html",
+  "toc": true
+}
