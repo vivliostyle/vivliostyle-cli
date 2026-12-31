@@ -90,7 +90,9 @@ async function runOneShot(
 const Timeout = {
   LIGHT: 60_000,
   MEDIUM: 120_000,
-  HEAVY: 240_000,
+  // A preview test can spend one MEDIUM budget on its sidecar and another on
+  // the painted frame, so this has to stay above their sum.
+  HEAVY: 300_000,
 } as const;
 
 function printOnFailure(output: string): void {
@@ -536,7 +538,7 @@ exec "$0.real" "$@" 2> "$fifo"
         });
       })
       .withWaitStrategy(Wait.forLogMessage(READY))
-      .withStartupTimeout(Timeout.LIGHT)
+      .withStartupTimeout(Timeout.MEDIUM)
       .start();
     const vivliostyle = new GenericContainer(IMAGE)
       .withNetworkMode(`container:${sidecar.getId()}`)
