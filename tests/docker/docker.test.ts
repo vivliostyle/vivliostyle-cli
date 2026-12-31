@@ -10,16 +10,9 @@ import {
   type StartedTestContainer,
   Wait,
 } from 'testcontainers';
-import { describe, expect, it, onTestFailed } from 'vitest';
+import { describe, expect, inject, it, onTestFailed } from 'vitest';
 
-const IMAGE_ENV = 'VIVLIOSTYLE_CLI_IMAGE';
-const IMAGE = (() => {
-  const image = process.env[IMAGE_ENV];
-  if (!image) {
-    throw new Error(`${IMAGE_ENV} must name the image under test`);
-  }
-  return image;
-})();
+const IMAGE = inject('dockerImage');
 
 const IMAGE_INSPECT = await (
   await getContainerRuntimeClient()
@@ -41,11 +34,7 @@ const KEEP_ARTIFACT_DIR = (() => {
   return resolved;
 })();
 
-const DOCKER_FIXTURE_DIR = path.join(
-  import.meta.dirname,
-  'fixtures',
-  'docker-image',
-);
+const DOCKER_FIXTURE_DIR = path.join(import.meta.dirname, '../fixtures/docker');
 
 function sh(
   container: StartedTestContainer,
