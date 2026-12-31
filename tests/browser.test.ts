@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -33,6 +34,13 @@ const mockedComputeExecutablePath = vi.hoisted(() =>
   >(),
 );
 
+const mockedInstall = vi.hoisted(() =>
+  vi.fn<(options: unknown) => Promise<{ executablePath: string }>>(),
+);
+const mockedGetCacheDir = vi.hoisted(() =>
+  vi.fn<() => string>(() => '/__vivliostyle_browser_test_cache__'),
+);
+
 vi.mock('../src/node-modules.js', () => ({
   importNodeModule: vi.fn<(name: string) => Promise<unknown>>((name) =>
     Promise.resolve(
@@ -41,6 +49,7 @@ vi.mock('../src/node-modules.js', () => ({
         : {
             resolveBuildId: mockedResolveBuildId,
             computeExecutablePath: mockedComputeExecutablePath,
+            install: mockedInstall,
           },
     ),
   ),
@@ -51,7 +60,8 @@ vi.mock('../src/util.js', async (importOriginal) => {
   return {
     ...actual,
     detectBrowserPlatform: mockedDetectBrowserPlatform,
-    getCacheDir: () => '/__vivliostyle_browser_test_cache__',
+    getCacheDir: mockedGetCacheDir,
+    isInContainer: () => false,
     registerCleanupHandler: mockedRegisterCleanupHandler,
     useTmpDirectory: mockedUseTmpDirectory,
   };
@@ -599,6 +609,117 @@ describe('browser executable resolution', () => {
     expect(mockedLaunch).toHaveBeenCalledWith(
       expect.objectContaining({ executablePath: '/usr/bin/chromium' }),
     );
+  });
+});
+
+describe('browser cache cleanup', () => {
+  const buildId = '150.0.0.0';
+  let cacheDir: string;
+  let chromeDir: string;
+
+  const launch = () =>
+    launchPreview({
+      mode: 'build',
+      url: 'https://example.com',
+      config: {
+        browser: { type: 'chrome', tag: buildId, executablePath: undefined },
+        proxy: undefined,
+        sandbox: false,
+        ignoreHttpsErrors: false,
+        timeout: 1000,
+      },
+    });
+  const addBrowser = (name: string, ageInDays: number) => {
+    const dir = path.join(chromeDir, name);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'resource'), '');
+    const time = new Date(Date.now() - ageInDays * 24 * 60 * 60 * 1000);
+    fs.utimesSync(dir, time, time);
+  };
+  const errorWithCode = (code: string) =>
+    Object.assign(new Error(`${code}: mocked`), { code });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-browser-cleanup-'));
+    chromeDir = path.join(cacheDir, 'browsers', 'chrome');
+    fs.mkdirSync(chromeDir, { recursive: true });
+    mockedGetCacheDir.mockReturnValue(cacheDir);
+    mockedDetectBrowserPlatform.mockReturnValue('linux');
+    mockedResolveBuildId.mockResolvedValue(buildId);
+    const executablePath = path.join(
+      chromeDir,
+      `linux-${buildId}`,
+      'chrome-linux64',
+      'chrome',
+    );
+    mockedComputeExecutablePath.mockReturnValue(executablePath);
+    mockedInstall.mockResolvedValue({ executablePath });
+    mockedLaunch.mockRejectedValue(new Error('Browser launch stopped'));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    mockedGetCacheDir.mockReturnValue('/__vivliostyle_browser_test_cache__');
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  });
+
+  it('removes the leftovers of interrupted installations and removals', async () => {
+    addBrowser(`linux-${buildId}`, 0);
+    addBrowser('.removing-interrupted', 0);
+    addBrowser('linux-140.0.0.0', 8);
+    addBrowser('linux-149.0.0.0', 1);
+    fs.writeFileSync(path.join(chromeDir, `${buildId}-chrome.zip`), '');
+
+    await expect(launch()).rejects.toThrow('Browser launch stopped');
+
+    expect(fs.readdirSync(chromeDir)).toEqual(['linux-149.0.0.0']);
+    expect(mockedInstall).toHaveBeenCalledOnce();
+  });
+
+  it('leaves an outdated browser intact when it is locked', async () => {
+    addBrowser('linux-140.0.0.0', 8);
+    vi.spyOn(fs.promises, 'rename').mockRejectedValue(errorWithCode('EPERM'));
+
+    await expect(launch()).rejects.toThrow('Browser launch stopped');
+
+    expect(fs.readdirSync(path.join(chromeDir, 'linux-140.0.0.0'))).toEqual([
+      'resource',
+    ]);
+    expect(mockedInstall).toHaveBeenCalledOnce();
+  });
+
+  it('does not leave a partially removed browser at its original path', async () => {
+    addBrowser('linux-140.0.0.0', 8);
+    vi.spyOn(fs.promises, 'rm').mockRejectedValue(errorWithCode('EBUSY'));
+
+    await expect(launch()).rejects.toThrow('Browser launch stopped');
+
+    expect(fs.readdirSync(chromeDir)).toEqual([
+      expect.stringMatching(/^\.removing-/v),
+    ]);
+    expect(mockedInstall).toHaveBeenCalledOnce();
+  });
+
+  it.each([`linux-${buildId}`, `${buildId}-chrome.zip`])(
+    'stops before installing when %s cannot be removed',
+    async (name) => {
+      addBrowser(name, 8);
+      vi.spyOn(fs.promises, 'rename').mockRejectedValue(errorWithCode('EPERM'));
+
+      await expect(launch()).rejects.toThrow(name);
+
+      expect(mockedInstall).not.toHaveBeenCalled();
+    },
+  );
+
+  it('removes a browser in place when the file system cannot rename it', async () => {
+    addBrowser('linux-140.0.0.0', 8);
+    vi.spyOn(fs.promises, 'rename').mockRejectedValue(errorWithCode('EXDEV'));
+
+    await expect(launch()).rejects.toThrow('Browser launch stopped');
+
+    expect(fs.readdirSync(chromeDir)).toEqual([]);
   });
 });
 
