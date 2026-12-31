@@ -65,13 +65,8 @@ type VivliostyleConfigSchema =
     - Preset: `A5`, `A4`, `A3`, `B5`, `B4`, `JIS-B5`, `JIS-B4`, `letter`, `legal`, `ledger`
     - Custom (comma-separated): `182mm,257mm` or `8.5in,11in`
 
-  - ~~`pressReady`~~ _Deprecated_  
-    This option is deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-
   - `pdfPostprocess`: [PdfPostprocessConfig](#pdfpostprocessconfig)  
     PDF post-processing options.
-    When both pdfPostprocess and legacy options (pressReady, preflight, etc.) are specified,
-    pdfPostprocess takes precedence.
 
   - `language`: string  
     Language of the document.
@@ -104,9 +99,6 @@ type VivliostyleConfigSchema =
 
   - `css`: [CssConfig](#cssconfig)  
     Options for CSS processing.
-
-  - `image`: string  
-    Docker image used for rendering.
 
   - ~~`http`~~ _Deprecated_  
     This option is enabled by default, and the file protocol is no longer supported.
@@ -176,7 +168,6 @@ type BuildTask = {
   includeAssets?: string[] | string;
   copyAsset?: CopyAssetConfig;
   size?: string;
-  pressReady?: boolean;
   pdfPostprocess?: PdfPostprocessConfig;
   language?: string;
   readingProgression?: "ltr" | "rtl";
@@ -193,7 +184,6 @@ type BuildTask = {
   ) => import("@vivliostyle/vfm").Metadata;
   vfm?: VfmConfig;
   css?: CssConfig;
-  image?: string;
   http?: boolean;
   viewer?: string;
   viewerParam?: string;
@@ -383,20 +373,8 @@ type ArticleEntryConfig = {
   - `format`: "pdf" | "epub" | "webpub"  
     Specifies the output format.
 
-  - ~~`renderMode`~~ _Deprecated_  
-    If set to `docker`, Vivliostyle will render the PDF using a Docker container. (default: `local`)
-    `renderMode: docker` is deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/823
-
-  - ~~`preflight`~~ _Deprecated_  
-    `press-ready` and `press-ready-local` are deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-
-  - ~~`preflightOption`~~ _Deprecated_  
-    This option is deprecated together with `preflight` and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-
   - `pdfPostprocess`: [PdfPostprocessConfig](#pdfpostprocessconfig)  
     PDF post-processing options.
-    When both pdfPostprocess and legacy options (pressReady, preflight, etc.) are specified,
-    pdfPostprocess takes precedence.
 
 #### Type definition
 
@@ -404,11 +382,6 @@ type ArticleEntryConfig = {
 type OutputConfig = {
   path: string;
   format?: "pdf" | "epub" | "webpub";
-  renderMode?: "local" | "docker";
-  preflight?:
-    | "press-ready"
-    | "press-ready-local";
-  preflightOption?: string[];
   pdfPostprocess?: PdfPostprocessConfig;
 };
 ```
@@ -416,21 +389,10 @@ type OutputConfig = {
 ### PdfPostprocessConfig
 
 PDF post-processing options.
-When both pdfPostprocess and legacy options (pressReady, preflight, etc.) are specified,
-pdfPostprocess takes precedence.
 
 #### Properties
 
 - `PdfPostprocessConfig`
-
-  - ~~`preflight`~~ _Deprecated_  
-    Apply the process to generate a print-ready PDF.
-    `press-ready` and `press-ready-local` are deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-
-  - ~~`preflightOption`~~ _Deprecated_  
-    Options for the preflight process (e.g., `gray-scale`, `enforce-outline`).
-    Refer to the press-ready documentation for more information: [press-ready](https://github.com/vibranthq/press-ready)
-    This option is deprecated together with `preflight` and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
 
   - `cmyk`: boolean | [CmykConfig](#cmykconfig)  
     Convert device-cmyk() colors to CMYK in the output PDF.
@@ -458,10 +420,6 @@ pdfPostprocess takes precedence.
 
 ```ts
 type PdfPostprocessConfig = {
-  preflight?:
-    | "press-ready"
-    | "press-ready-local";
-  preflightOption?: string[];
   cmyk?: boolean | CmykConfig;
   replaceImage?: (
     | ReplaceImageEntry
@@ -969,7 +927,7 @@ type CssConfig = {
   - `host`: boolean | string  
     IP address the server should listen on.
     Set to `true` to listen on all addresses.
-    (default: `true` if a PDF build with Docker render mode is required, otherwise `false`)
+    (default: `false`)
 
   - `port`: number  
     Port the server should listen on. (default: `13000`)

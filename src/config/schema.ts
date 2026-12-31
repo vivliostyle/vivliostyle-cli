@@ -4,18 +4,14 @@ import {
   StringifyMarkdownOptionsSchema,
 } from '@vivliostyle/vfm';
 import type * as mupdfType from 'mupdf';
-import {
-  satisfies as semverSatisfies,
-  validRange as semverValidRange,
-} from 'semver';
+import { validRange as semverValidRange } from 'semver';
 import upath from 'upath';
 import * as v from 'valibot';
 import validateNpmPackageName from 'validate-npm-package-name';
 
-import { CONTAINER_URL, THEME_CATEGORIES } from '../constants.js';
+import { THEME_CATEGORIES } from '../constants.js';
 import type { CMYKValue } from '../global-viewer.js';
 import type { LoggerInterface } from '../logger.js';
-import { cliVersion } from '../util.js';
 
 const $ = (strings: TemplateStringsArray, ...values: unknown[]) => {
   const lines = String.raw({ raw: strings }, ...values).split('\n');
@@ -285,8 +281,45 @@ export const OutputFormat = v.union([
 ]);
 export type OutputFormat = v.InferInput<typeof OutputFormat>;
 
-export const RenderMode = v.union([v.literal('local'), v.literal('docker')]);
-export type RenderMode = v.InferInput<typeof RenderMode>;
+const preflightAlternatives =
+  'See https://github.com/vivliostyle/vivliostyle-cli/issues/949 for the alternatives.';
+const removedOptionGuidance = {
+  renderMode:
+    'Run the Vivliostyle CLI container image directly instead. See https://github.com/vivliostyle/vivliostyle-cli/blob/main/docs/using-container.md',
+  pressReady: preflightAlternatives,
+  preflight: preflightAlternatives,
+  preflightOption: preflightAlternatives,
+};
+
+const rejectRemovedOption = () => false;
+
+/** Reject an option that has been removed, instead of silently dropping it as an unknown key. */
+const RemovedOption = (name: keyof typeof removedOptionGuidance) =>
+  v.pipe(
+    // Accept any value here so that the check below reports the message even
+    // from inside a union, which discards the issues of type mismatches.
+    v.custom<never>(() => true),
+    v.check(
+      rejectRemovedOption,
+      `The '${name}' option has been removed. ${removedOptionGuidance[name]}`,
+    ),
+    v.metadata({ removed: true }),
+  );
+
+const findRemovedOptionIssue = (
+  issues: readonly v.BaseIssue<unknown>[] = [],
+): v.BaseIssue<unknown> | undefined => {
+  for (const issue of issues) {
+    const found =
+      issue.requirement === rejectRemovedOption
+        ? issue
+        : findRemovedOptionIssue(issue.issues);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+};
 
 const RGBValueObjectSchema = v.pipe(
   v.object({
@@ -612,23 +645,10 @@ const PdfxConfigSchema = v.pipe(
 const PdfPostprocessConfigSchema = v.pipe(
   v.partial(
     v.object({
-      preflight: v.pipe(
-        v.union([v.literal('press-ready'), v.literal('press-ready-local')]),
-        v.metadata({ deprecated: true }),
-        v.description($`
-          Apply the process to generate a print-ready PDF.
-          \`press-ready\` and \`press-ready-local\` are deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-        `),
-      ),
-      preflightOption: v.pipe(
-        v.array(ValidString),
-        v.metadata({ deprecated: true }),
-        v.description($`
-          Options for the preflight process (e.g., \`gray-scale\`, \`enforce-outline\`).
-          Refer to the press-ready documentation for more information: [press-ready](https://github.com/vibranthq/press-ready)
-          This option is deprecated together with \`preflight\` and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-        `),
-      ),
+      /** @hidden */
+      preflight: RemovedOption('preflight'),
+      /** @hidden */
+      preflightOption: RemovedOption('preflightOption'),
       cmyk: CmykSchema,
       replaceImage: ReplaceImageSchema,
       defaultRgbProfile: v.pipe(
@@ -645,8 +665,6 @@ const PdfPostprocessConfigSchema = v.pipe(
   v.title('PdfPostprocessConfig'),
   v.description($`
     PDF post-processing options.
-    When both pdfPostprocess and legacy options (pressReady, preflight, etc.) are specified,
-    pdfPostprocess takes precedence.
   `),
 );
 export type PdfPostprocessConfig = v.InferInput<
@@ -674,30 +692,12 @@ export const OutputConfig = v.pipe(
             Specifies the output format.
           `),
         ),
-        renderMode: v.pipe(
-          RenderMode,
-          v.metadata({ deprecated: true }),
-          v.description($`
-            If set to \`docker\`, Vivliostyle will render the PDF using a Docker container. (default: \`local\`)
-            \`renderMode: docker\` is deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/823
-          `),
-        ),
-        /** @deprecated */
-        preflight: v.pipe(
-          v.union([v.literal('press-ready'), v.literal('press-ready-local')]),
-          v.metadata({ deprecated: true }),
-          v.description($`
-            \`press-ready\` and \`press-ready-local\` are deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-          `),
-        ),
-        /** @deprecated */
-        preflightOption: v.pipe(
-          v.array(ValidString),
-          v.metadata({ deprecated: true }),
-          v.description($`
-            This option is deprecated together with \`preflight\` and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-          `),
-        ),
+        /** @hidden */
+        renderMode: RemovedOption('renderMode'),
+        /** @hidden */
+        preflight: RemovedOption('preflight'),
+        /** @hidden */
+        preflightOption: RemovedOption('preflightOption'),
         pdfPostprocess: PdfPostprocessConfigSchema,
       }),
     ),
@@ -909,7 +909,7 @@ export const ServerConfig = v.pipe(
         v.description($`
           IP address the server should listen on.
           Set to \`true\` to listen on all addresses.
-          (default: \`true\` if a PDF build with Docker render mode is required, otherwise \`false\`)
+          (default: \`false\`)
         `),
       ),
       port: v.pipe(
@@ -1087,14 +1087,8 @@ export const BuildTask = v.pipe(
             - Custom (comma-separated): \`182mm,257mm\` or \`8.5in,11in\`
           `),
         ),
-        /** @deprecated */
-        pressReady: v.pipe(
-          v.boolean(),
-          v.metadata({ deprecated: true }),
-          v.description($`
-            This option is deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-          `),
-        ),
+        /** @hidden */
+        pressReady: RemovedOption('pressReady'),
         pdfPostprocess: PdfPostprocessConfigSchema,
         language: v.pipe(
           ValidString,
@@ -1159,19 +1153,6 @@ export const BuildTask = v.pipe(
           v.union([CssConfig]),
           v.description($`
             Options for CSS processing.
-          `),
-        ),
-        image: v.pipe(
-          ValidString,
-          v.check((value) => {
-            const [url, version] = value.split(':');
-            if (url !== CONTAINER_URL || !/^\d+(\.\d+){0,2}$/v.test(version)) {
-              return true;
-            }
-            return semverSatisfies(cliVersion, version);
-          }, `The specified image is not compatible with the CLI version ${cliVersion}. Please check the image version.`),
-          v.description($`
-            Docker image used for rendering.
           `),
         ),
         /** @deprecated */
@@ -1288,13 +1269,18 @@ export const VivliostyleConfigSchema: v.GenericSchema<
   VivliostyleConfigSchema,
   ParsedVivliostyleConfigSchema
 > = v.pipe(
-  v.union([
-    v.pipe(
-      v.array(BuildTask),
-      v.minLength(1, 'At least one config entry is required'),
-    ),
-    BuildTask,
-  ]),
+  v.union(
+    [
+      v.pipe(
+        v.array(BuildTask),
+        v.minLength(1, 'At least one config entry is required'),
+      ),
+      BuildTask,
+    ],
+    // A union reports only a type mismatch when a nested transformation was
+    // skipped, which would hide the guidance for a removed option.
+    (issue) => findRemovedOptionIssue(issue.issues)?.message ?? issue.message,
+  ),
   v.transform(
     (input): ParsedVivliostyleConfigSchema => ({
       tasks: [input].flat(),
@@ -1443,14 +1429,8 @@ export const VivliostyleInlineConfigWithoutChecks = v.partial(
           Quick loading with rough page count.
         `),
     ),
-    pressReady: v.pipe(
-      v.boolean(),
-      v.description($`
-          Make generated PDF compatible with press ready PDF/X-1a.
-          This option is equivalent with "preflight": "press-ready"
-          This option is deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-        `),
-    ),
+    /** @hidden */
+    pressReady: RemovedOption('pressReady'),
     title: v.pipe(ValidString, v.description($`Title`)),
     author: v.pipe(ValidString, v.description($`Author`)),
     language: v.pipe(ValidString, v.description($`Language`)),
@@ -1467,29 +1447,12 @@ export const VivliostyleInlineConfigWithoutChecks = v.partial(
           Timeout limit for waiting Vivliostyle process (ms).
         `),
     ),
-    renderMode: v.pipe(
-      RenderMode,
-      v.description($`
-          If docker is set, Vivliostyle try to render PDF on Docker container. [local]
-          \`renderMode: docker\` is deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/823
-        `),
-    ),
-    preflight: v.pipe(
-      v.union([v.literal('press-ready'), v.literal('press-ready-local')]),
-      v.description($`
-          Apply the process to generate PDF for printing.
-          \`press-ready\` and \`press-ready-local\` are deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-        `),
-    ),
-    preflightOption: v.pipe(
-      v.union([v.array(ValidString), ValidString]),
-      v.transform((input) => [input].flat()),
-      v.description($`
-          Options for preflight process (ex: gray-scale, enforce-outline).
-          Please refer the document of press-ready for further information.
-          This option is deprecated together with \`preflight\` and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-        `),
-    ),
+    /** @hidden */
+    renderMode: RemovedOption('renderMode'),
+    /** @hidden */
+    preflight: RemovedOption('preflight'),
+    /** @hidden */
+    preflightOption: RemovedOption('preflightOption'),
     cmyk: CmykSchema,
     sandbox: v.pipe(v.boolean(), v.description($`Launch chrome with sandbox.`)),
     executableBrowser: v.pipe(
@@ -1507,12 +1470,6 @@ export const VivliostyleInlineConfigWithoutChecks = v.partial(
         '--browser-url requires a Chromium DevTools HTTP(S) URL.',
       ),
       v.description($`Connect to a running Chromium for local PDF builds.`),
-    ),
-    image: v.pipe(
-      ValidString,
-      v.description($`
-          Specify a docker image to render.
-        `),
     ),
     viewer: v.pipe(
       ValidString,
@@ -1610,7 +1567,7 @@ export const VivliostyleInlineConfigWithoutChecks = v.partial(
       v.description($`
           IP address the server should listen on.
           Set to \`true\` to listen on all addresses.
-          (default: \`true\` if a PDF build with Docker render mode is required, otherwise \`false\`)
+          (default: \`false\`)
         `),
     ),
     port: v.pipe(
@@ -1751,8 +1708,9 @@ export const VivliostyleInlineConfig = v.pipe(
 export type VivliostyleInlineConfig = v.InferInput<
   typeof VivliostyleInlineConfig
 >;
-export type ParsedVivliostyleInlineConfig = v.InferOutput<
-  typeof VivliostyleInlineConfig
+export type ParsedVivliostyleInlineConfig = Omit<
+  v.InferOutput<typeof VivliostyleInlineConfig>,
+  'pressReady' | 'renderMode' | 'preflight' | 'preflightOption'
 >;
 
 export type InlineOptions = Pick<
@@ -1782,9 +1740,6 @@ export type InlineOptions = Pick<
   | 'enableStaticServe'
   | 'enableViewerStartPage'
   | 'logger'
-  | 'renderMode'
-  | 'preflight'
-  | 'preflightOption'
   | 'cmyk'
   | 'disableServerStartup'
   | 'projectPath'

@@ -2,20 +2,20 @@ import process from 'node:process';
 
 import { build } from '../core/build.js';
 import { runCliCommand } from '../entry-util.js';
-import { Logger } from '../logger.js';
-import { isInContainer } from '../util.js';
+import { cliVersion, isInContainer } from '../util.js';
 import { parseBuildCommand } from './build.parser.js';
 
 export async function runBuildCli(argv: string[]): Promise<void> {
   await runCliCommand(async (cliSignal) => {
-    let inlineConfig = parseBuildCommand(argv);
-    let containerForkMode = false;
+    // CLI v11 and earlier forward a PDF build to the container through this
+    // variable. Ignoring it would build the outputs of the mounted project
+    // instead, and the caller would report success for a PDF never written.
     if (isInContainer() && process.env.VS_CLI_BUILD_PDF_OPTIONS) {
-      // oxlint-disable-next-line typescript/no-unsafe-assignment -- options forwarded from the parent build process as JSON
-      inlineConfig = JSON.parse(process.env.VS_CLI_BUILD_PDF_OPTIONS);
-      containerForkMode = true;
-      Logger.debug('bypassedPdfBuilderOption %O', inlineConfig);
+      throw new Error(
+        `The container image of Vivliostyle CLI v${cliVersion} does not support the 'renderMode: docker' option of v11 or earlier. Set the 'image' option to the same version as the CLI on the host, instead of a tag such as 'latest'.`,
+      );
     }
-    await build({ ...inlineConfig, signal: cliSignal }, { containerForkMode });
+    const inlineConfig = parseBuildCommand(argv);
+    await build({ ...inlineConfig, signal: cliSignal });
   });
 }

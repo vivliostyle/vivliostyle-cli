@@ -7,7 +7,6 @@ export default defineConfig({
   language: "en",
   size: "A5",
   theme: ".",
-  image: "ghcr.io/vivliostyle/cli:{{cliVersion}}",
   entry: [
     { rel: "contents" },
     "example/01_typography.md",

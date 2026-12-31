@@ -20,7 +20,6 @@ export default defineConfig({
   title: 'My Book Title',
   author: 'John Doe',
   language: 'en',
-  image: 'ghcr.io/vivliostyle/cli:latest',
   entry: ['manuscript.md'],
 });
 ```
@@ -71,7 +70,6 @@ export default defineConfig({
 - **workspaceDir**: 中間ファイルを保存するディレクトリを指定。この指定がない場合のデフォルトはカレントディレクトリであり、Markdown から変換された HTML ファイルは Markdown ファイルと同じ場所に保存されます。例: `workspaceDir: '.vivliostyle'`
 - **toc**: このプロパティを指定すると、目次を含む HTML ファイル `index.html` が出力されます。詳しくは [目次の作成](./toc-page.md) を参照してください。
 - **cover**: このプロパティを指定すると、表紙ページ用の HTML ファイル `cover.html` が出力されます。詳しくは [表紙ページの作成](./cover-page.md) を参照してください。
-- **image**: 使用する Docker のイメージを変更します。詳細は [Dockerを利用した生成](./special-output-settings#docker-を利用した生成) を参照してください。
 
 ## 複数の入出力を一度に対応する
 

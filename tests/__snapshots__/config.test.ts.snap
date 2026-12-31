@@ -115,7 +115,6 @@ Object {
   "entryContextDir": "__WORKSPACE__/tests/fixtures/config",
   "exportAliases": Array [],
   "ignoreHttpsErrors": true,
-  "image": "__IMAGE__",
   "input": Object {
     "entry": "__WORKSPACE__/tests/fixtures/config/workspaceDir/publication.json",
     "format": "pub-manifest",
@@ -129,9 +128,6 @@ Object {
       "format": "pdf",
       "path": "__WORKSPACE__/tests/fixtures/config/yuno.pdf",
       "pdfx": undefined,
-      "preflight": "press-ready",
-      "preflightOption": Array [],
-      "renderMode": "local",
       "replaceImage": Array [],
     },
     Object {
@@ -327,7 +323,6 @@ Object {
   "entryContextDir": "__WORKSPACE__/tests/fixtures/config",
   "exportAliases": Array [],
   "ignoreHttpsErrors": false,
-  "image": "__IMAGE__",
   "input": Object {
     "entry": "__WORKSPACE__/tests/fixtures/config/workspaceDir/publication.json",
     "format": "pub-manifest",
@@ -341,9 +336,6 @@ Object {
       "format": "pdf",
       "path": "__WORKSPACE__/tests/fixtures/config/output1.pdf",
       "pdfx": undefined,
-      "preflight": "press-ready",
-      "preflightOption": Array [],
-      "renderMode": "local",
       "replaceImage": Array [],
     },
     Object {
@@ -352,9 +344,6 @@ Object {
       "format": "pdf",
       "path": "__WORKSPACE__/tests/fixtures/config/output2.pdf",
       "pdfx": undefined,
-      "preflight": "press-ready",
-      "preflightOption": Array [],
-      "renderMode": "local",
       "replaceImage": Array [],
     },
   ],

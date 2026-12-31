@@ -40,17 +40,10 @@ export class Logger {
   static #loggerInstance: Logger | undefined;
   static #nonBlockingLogPrinted = false;
   static #customLogger: LoggerInterface | undefined;
-  static #logPrefix: string | undefined;
   static #stdin: Readable = process.stdin;
   static #stdout: Writable = process.stdout;
   static #stderr: Writable = process.stderr;
   static #signal: AbortSignal | undefined;
-  /**
-   * True in the forked build subprocess (renderMode: docker),
-   * which logs non-interactively.
-   */
-  static #containerForkMode = false;
-
   static debug = debug('vs-cli');
 
   static get #console() {
@@ -96,8 +89,7 @@ export class Logger {
       process.env.TERM !== 'dumb' &&
       !('CI' in process.env) &&
       !import.meta.env?.VITEST &&
-      !debug.enabled('vs-cli') &&
-      !this.#containerForkMode
+      !debug.enabled('vs-cli')
     );
   }
 
@@ -196,11 +188,10 @@ export class Logger {
   ) {
     const instance = this.#loggerInstance;
     if (!instance || !this.isInteractive) {
-      const line = this.#logPrefix ? `${this.#logPrefix} ${message}` : message;
       if (this.#logLevel >= 3) {
-        this.debug(line);
+        this.debug(message);
       } else {
-        this.#console[logMethod](line);
+        this.#console[logMethod](message);
       }
       return;
     }
@@ -270,7 +261,6 @@ export class Logger {
     stdout,
     stderr,
     signal,
-    containerForkMode,
   }: {
     logLevel?: 'silent' | 'info' | 'verbose' | 'debug';
     logger?: LoggerInterface;
@@ -278,7 +268,6 @@ export class Logger {
     stdout?: Writable;
     stderr?: Writable;
     signal?: AbortSignal;
-    containerForkMode?: boolean;
   }): void {
     if (logLevel) {
       this.#logLevel = (
@@ -308,13 +297,6 @@ export class Logger {
     if (signal) {
       this.#signal = signal;
     }
-    if (containerForkMode !== undefined) {
-      this.#containerForkMode = containerForkMode;
-    }
-  }
-
-  static setLogPrefix(prefix: string): void {
-    this.#logPrefix = prefix;
   }
 
   #spinnerInstance: Spinner;

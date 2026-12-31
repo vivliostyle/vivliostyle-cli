@@ -16,6 +16,7 @@ interface SchemaMeta {
   title?: string;
   description?: string;
   deprecated?: boolean;
+  removed?: boolean;
   typeReferences?: Schema[];
   typeString?: string;
 }
@@ -108,6 +109,16 @@ function buildConfigDocs(): Promise<string> {
     }, {});
   };
 
+  const getDocumentedEntries = (entries: v.ObjectEntries): v.ObjectEntries =>
+    Object.fromEntries(
+      Object.entries(entries).filter(([, value]) => {
+        const wrapped = v.isOfType('optional', value)
+          ? (value as v.OptionalSchema<Schema, undefined>).wrapped
+          : (value as Schema);
+        return !getMeta(wrapped).removed;
+      }),
+    );
+
   async function traverse(schemaWithPipe: Schema): Promise<string> {
     const meta = getMeta(schemaWithPipe);
     const { title, description = '' } = meta;
@@ -131,19 +142,20 @@ function buildConfigDocs(): Promise<string> {
       v.isOfType('object', schema) ||
       v.isOfType('loose_object', schema)
     ) {
-      const entries = await Object.values(schema.entries).reduce(
+      const documentedEntries = getDocumentedEntries(schema.entries);
+      const entries = await Object.values(documentedEntries).reduce(
         (acc, value) =>
           acc.then(async (list) => [...list, await traverse(value)]),
         Promise.resolve([] as string[]),
       );
       docs += entries.filter(Boolean).join('\n\n');
-      schema[definition] = `{${Object.entries(schema.entries)
+      schema[definition] = `{${Object.entries(documentedEntries)
         .map(
           ([k, value]) =>
             `${v.isOfType('optional', value) || v.isOfType('exact_optional', value) ? `${k}?` : k}: ${getSchema(value)[definition] || 'unknown'}`,
         )
         .join('; ')}}`;
-      properties = { ...schema.entries };
+      properties = documentedEntries;
     } else if (
       v.isOfType('union', schema) ||
       v.isOfType('variant', schema) ||
@@ -169,7 +181,7 @@ function buildConfigDocs(): Promise<string> {
             v.isOfType('object', inner) ||
             v.isOfType('loose_object', inner)
           ) {
-            return { ...inner.entries };
+            return getDocumentedEntries(inner.entries);
           }
           if (v.isOfType('intersect', inner)) {
             return [...inner.options].reduce(

@@ -1,4 +1,3 @@
-import childProcess, { type ExecFileOptions } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import util from 'node:util';
@@ -35,21 +34,6 @@ import {
 import type { PublicationManifest } from './schema/publication.schema.js';
 
 export const cwd = upath.normalize(process.cwd());
-
-// oxlint-disable-next-line typescript/strict-void-return -- promisify accepts execFile despite its ChildProcess return value
-const execFile = util.promisify(childProcess.execFile);
-export async function exec(
-  command: string,
-  args: string[] = [],
-  options: ExecFileOptions = {},
-): Promise<{ stdout: string; stderr: string }> {
-  const subprocess = await execFile(command, args, {
-    ...options,
-    encoding: 'utf8',
-  });
-  subprocess.stdout = subprocess.stdout.trim();
-  return subprocess;
-}
 
 const cleanupHandlers: (() => void | Promise<void>)[] = [];
 const terminationHooks = new Set<(exitCode: number) => void>();

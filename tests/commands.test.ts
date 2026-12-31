@@ -1,6 +1,14 @@
 import { EventEmitter } from 'node:events';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
 import type { ThemeValidationResult } from '../src/core/theme-validate.js';
 import type * as UtilModule from '../src/util.js';
@@ -22,6 +30,7 @@ const mocked = vi.hoisted(() => ({
     vi.fn<(...args: any[]) => Record<string, unknown>>(),
   cliSignal: new AbortController().signal,
   runCleanupHandlers: vi.fn<() => Promise<void>>(async () => {}),
+  isInContainer: vi.fn<() => boolean>(() => false),
 }));
 
 vi.mock('../src/entry-util.js', () => ({
@@ -36,6 +45,7 @@ vi.mock('../src/entry-util.js', () => ({
 vi.mock('../src/util.js', async (importOriginal) => ({
   ...(await importOriginal<typeof UtilModule>()),
   runCleanupHandlers: mocked.runCleanupHandlers,
+  isInContainer: mocked.isInContainer,
 }));
 
 vi.mock('../src/core/build.js', () => ({
@@ -133,6 +143,20 @@ describe('CLI command signals', () => {
       );
     },
   );
+
+  it('rejects a PDF build forwarded to the container by an older CLI', async () => {
+    vi.stubEnv('VS_CLI_BUILD_PDF_OPTIONS', '{}');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    mocked.isInContainer.mockReturnValueOnce(true);
+
+    await expect(runBuildCli(['vivliostyle', 'build'])).rejects.toThrow(
+      "'renderMode: docker'",
+    );
+
+    expect(mocked.build).not.toHaveBeenCalled();
+  });
 
   it('sets a failure exit code when theme validation reports errors', async () => {
     mocked.parseThemeValidateCommand.mockReturnValue({});

@@ -1,20 +1,10 @@
 import fs from 'node:fs';
-import os from 'node:os';
 
-import decamelize from 'decamelize';
 import upath from 'upath';
-import { v1 as uuid } from 'uuid';
 
-import type { PdfOutput, ResolvedTaskConfig } from '../config/resolve.js';
-import {
-  collectVolumeArgs,
-  runContainer,
-  toContainerPath,
-} from '../container.js';
+import type { PdfOutput } from '../config/resolve.js';
 import type { CMYKValue, CmykMap, Meta, TOCItem } from '../global-viewer.js';
 import { Logger } from '../logger.js';
-import { importNodeModule } from '../node-modules.js';
-import { executeWithCleanupOnInterrupt, isInContainer } from '../util.js';
 import { createCmykColorHook } from './cmyk.js';
 import { createDefaultRgbHook } from './default-rgb.js';
 import { createReplaceImageHook } from './image.js';
@@ -29,17 +19,11 @@ import { createPdfxHook } from './pdfx.js';
 
 export type SaveOption = Pick<
   PdfOutput,
-  | 'preflight'
-  | 'preflightOption'
-  | 'cmyk'
-  | 'replaceImage'
-  | 'defaultRgbProfile'
-  | 'pdfx'
-> &
-  Pick<ResolvedTaskConfig, 'image'> & {
-    cmykMap: CmykMap;
-    signal?: AbortSignal;
-  };
+  'cmyk' | 'replaceImage' | 'defaultRgbProfile' | 'pdfx'
+> & {
+  cmykMap: CmykMap;
+  signal?: AbortSignal;
+};
 
 export type PostProcessOptions = SaveOption & {
   pdf: Uint8Array;
@@ -50,40 +34,6 @@ export type PostProcessOptions = SaveOption & {
   pageSizeData?: PageSizeData[];
 };
 
-export async function pressReadyWithContainer({
-  input,
-  output,
-  preflightOption,
-  image,
-  signal,
-}: {
-  input: string;
-  output: string;
-  preflightOption: string[];
-  image: string;
-  signal?: AbortSignal;
-}): Promise<void> {
-  await runContainer({
-    image,
-    entrypoint: 'press-ready',
-    userVolumeArgs: collectVolumeArgs([
-      upath.dirname(input),
-      upath.dirname(output),
-    ]),
-    commandArgs: [
-      'build',
-      '-i',
-      toContainerPath(input),
-      '-o',
-      toContainerPath(output),
-      ...preflightOption
-        .map((opt) => `--${decamelize(opt, { separator: '-' })}`)
-        .filter((str) => /^[\w\-]+/v.test(str)),
-    ],
-    signal,
-  });
-}
-
 export async function postProcessPDF({
   pdf: sourcePdf,
   output,
@@ -91,9 +41,6 @@ export async function postProcessPDF({
   metadataOptions,
   tocItems,
   pageSizeData,
-  preflight,
-  preflightOption,
-  image,
   cmyk: cmykConfig,
   cmykMap,
   replaceImage: replaceImageConfig,
@@ -177,50 +124,5 @@ export async function postProcessPDF({
     throw new Error(failures.join('; '));
   }
 
-  if (preflight) {
-    const input = upath.join(os.tmpdir(), `vivliostyle-cli-${uuid()}.pdf`);
-    await executeWithCleanupOnInterrupt(
-      `Removing temporary preflight input: ${input}`,
-      async () => {
-        await fs.promises.writeFile(input, pdf);
-        signal?.throwIfAborted();
-
-        if (
-          preflight === 'press-ready-local' ||
-          (preflight === 'press-ready' && isInContainer())
-        ) {
-          using _ = Logger.suspendLogging('Running press-ready');
-          const { build } = await importNodeModule('press-ready');
-          await build({
-            ...preflightOption.reduce<Record<string, boolean>>((acc, opt) => {
-              const optName = decamelize(opt, { separator: '-' });
-              if (optName.startsWith('no-')) {
-                acc[optName.slice(3)] = false;
-              } else {
-                acc[optName] = true;
-              }
-              return acc;
-            }, {}),
-            input,
-            output,
-          });
-        } else if (preflight === 'press-ready') {
-          using _ = Logger.suspendLogging('Running press-ready');
-          await pressReadyWithContainer({
-            input,
-            output,
-            preflightOption,
-            image,
-            signal,
-          });
-        }
-      },
-      async () => {
-        await fs.promises.rm(input, { force: true });
-      },
-    );
-  } else {
-    signal?.throwIfAborted();
-    await fs.promises.writeFile(output, pdf);
-  }
+  await fs.promises.writeFile(output, pdf);
 }

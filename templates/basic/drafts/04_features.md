@@ -226,8 +226,10 @@ vivliostyle build index.html -o book.pdf
 Run Vivliostyle CLI in a containerized environment:
 
 ```sh
-vivliostyle build -o output.pdf --render-mode docker
+docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:{{cliVersion}} build -o output.pdf
 ```
+
+If you installed `node_modules` on macOS or Windows, [install the dependencies in the container](https://github.com/vivliostyle/vivliostyle-cli/blob/main/docs/using-container.md#using-the-dependencies-of-the-project) first.
 
 This is useful for:
 

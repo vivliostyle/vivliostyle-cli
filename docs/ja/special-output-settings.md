@@ -34,38 +34,29 @@ WebPub は、Web 上で読むことができる出版物を作るのに使えま
 vivliostyle build webpub/publication.json -o pdfbook.pdf
 ```
 
-## 印刷用 PDF（PDF/X-1a 形式）の生成
+## 印刷用 PDF の生成
 
-- [Example: preflight](https://github.com/vivliostyle/vivliostyle-cli/tree/main/examples/preflight)
+Vivliostyle CLI が通常出力する PDF では、色が画面表示用の RGB（赤・緑・青の光の組み合わせ）で記録されます。一方、商業印刷では一般に CMYK（シアン・マゼンタ・イエロー・黒のインク）で色を表現します。そのため、印刷所に入稿する PDF には、画面で読むための PDF とは異なる条件が求められることがあります。
 
-> [!WARNING]
-> `preflight: press-ready` および `preflight: press-ready-local` オプション（`--preflight press-ready`、`--preflight press-ready-local`、`--press-ready`）は非推奨となり、将来のメジャーリリースで削除される可能性があります。背景やフィードバックについては [#949](https://github.com/vivliostyle/vivliostyle-cli/issues/949) を参照してください。
+必要な設定は、印刷所が受け付ける PDF の形式によって異なります。まず、入稿先の入稿案内で確認してください。
 
-`vivliostyle build` コマンドの `--preflight press-ready` オプション、または [構成ファイル](./using-config-file.md) で `preflight: 'press-ready'` を指定すると印刷入稿に適した PDF/X-1a 形式で出力することができます。この機能を使うためには、事前に [Docker](https://docs.docker.jp/get-docker.html) のインストールが必要です。
+RGB の PDF を受け付けている場合は、追加の設定は不要です。通常の PDF をそのまま入稿でき、CMYK への変換は印刷所側で行われます。
 
-`--preflight-option` オプションを指定すると、この処理を実行する [press-ready](https://github.com/vibranthq/press-ready) に対してオプションを追加できます。
+CMYK の PDF が必要な場合は、[CMYK](#cmyk) の説明に従って、色と画像を CMYK にします。PDF/X 形式が必要な場合は、色や画像などを PDF/X の条件に合わせたうえで、[PDF/X のラベル付け](#pdfx-のラベル付け) を設定します。
 
-```
-# グレースケール化して出力
-vivliostyle build manuscript.md --preflight press-ready --preflight-option gray-scale
-# フォントを強制的にアウトライン化して出力
-vivliostyle build manuscript.md --preflight press-ready --preflight-option enforce-outline
-```
+PDF/X は、印刷用の PDF が満たすべき条件を定めた国際規格です。PDF/X-1a や PDF/X-4 などの種類があり、種類によって使用できる色や効果が異なります。
 
-また、`--preflight press-ready-local` オプションを指定すると、PDF/X-1a 形式への出力をローカル環境で実行します。ただし、通常は Docker 環境上で実行することをおすすめします。
+どちらの機能も、設定を有効にするだけで入稿に適した PDF になるわけではありません。CMYK では、使用する色の CMYK 値や、画像の変換方法を指定する必要があります。PDF/X のラベル付けは、PDF/X であることを示す情報を書き込むだけで、内容は変換しません。入稿前に、印刷所が指定する方法で PDF を確認してください。
 
-## Docker を利用した生成
+### `preflight` オプションを使用していた場合
 
-- [Example: render-on-docker](https://github.com/vivliostyle/vivliostyle-cli/tree/main/examples/render-on-docker)
+v11 以前には、出力した PDF を外部ツールの [press-ready](https://github.com/vibranthq/press-ready) で PDF/X-1a 形式に変換する `preflight`、`preflightOption`、`pressReady` オプション（`--preflight`、`--preflight-option`、`--press-ready`）がありました。これらは v12 で削除されたため、構成ファイルやコマンドから取り除いてください。
 
-> [!WARNING]
-> `renderMode: docker` オプション（`--render-mode docker`）は非推奨となり、将来のメジャーリリースで削除される可能性があります。背景やフィードバックについては [#823](https://github.com/vivliostyle/vivliostyle-cli/issues/823) を参照してください。
+CMYK や PDF/X が必要な場合は、上記の機能に移行します。以前のように PDF 全体を自動で変換する機能ではないため、色や画像の設定を見直す必要があります。削除の背景については [#949](https://github.com/vivliostyle/vivliostyle-cli/issues/949) を参照してください。
 
-`vivliostyle build` コマンドで `--render-mode docker` オプションを指定すると、PDF 出力時の環境として Docker を指定できます（上記のオプションでは後処理のみ Docker 上で実行しますが、このオプションは全ての処理を Docker 上で実行します）Docker を用いることで出力時の環境を固定できるため、異なる環境・OSでも同じ出力結果となることを保証できます。
+## コンテナでの実行
 
-Docker render mode を使用する際は、以下の点に注意してください。
-- Docker はホスト環境から隔離されているため、ホストにインストールされているフォントを利用することができません。Docker コンテナで標準で使用できるフォントは限られており、通常はローカルのフォントファイルを配置して CSS で指定するか、Google Fonts などの Web フォントを使用する必要があります。
-- Docker にマウントされるファイルはプロジェクトの workspace directory （通常は `vivliostyle.config.js` を含むディレクトリ）のみで、その他のファイルは Docker コンテナ内部から参照することができない。イメージなどドキュメント内で参照されるファイルは全て workspace directory に含める必要があります。
+コンテナイメージ `ghcr.io/vivliostyle/cli` でビルドすると出力時の環境を固定でき、結果がホストの OS やフォントに左右されなくなります。使い方と、削除された `renderMode`・`image` オプションからの移行方法は [コンテナイメージの利用](./using-container.md) を参照してください。
 
 ## 起動済みの Chromium をローカルでの PDF 生成に再利用
 
@@ -112,7 +103,7 @@ export default defineConfig({
 });
 ```
 
-この機能は、原稿で指定した CMYK 値や別途用意した画像を PDF に反映するための後処理です。設定するだけで印刷条件に適した色が得られるわけではなく、指定する色と PDF の描画構造を把握して使う必要があります。[印刷用 PDF（PDF/X-1a 形式）の生成](#印刷用-pdfpdfx-1a-形式の生成) とは連携していません。
+この機能は、原稿で指定した CMYK 値や別途用意した画像を PDF に反映するための後処理です。設定するだけで印刷条件に適した色が得られるわけではなく、指定する色と PDF の描画構造を把握して使う必要があります。
 
 ### 色置換の仕組みと対象
 
