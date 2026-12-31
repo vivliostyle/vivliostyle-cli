@@ -294,7 +294,6 @@ function resolvePdfxConfig(
 export interface CmykConfig {
   ifUnmappedColorsFound: 'warn' | 'error' | 'ignore';
   ifIncompatibleImagesFound: 'warn' | 'error' | 'ignore';
-  overrideMap: CmykMapEntry[];
   reserveMap: CmykMapEntry[];
   fallback: CmykConvertFunction | CmykConversion | undefined;
   mapOutput: string | undefined;
@@ -746,14 +745,9 @@ export function resolveTaskConfig(
             : undefined;
       if (cmykObject) {
         return {
-          ifUnmappedColorsFound:
-            cmykObject.ifUnmappedColorsFound ??
-            // oxlint-disable-next-line typescript/no-deprecated -- preserve warnUnmapped behavior for existing configurations
-            (cmykObject.warnUnmapped === false ? 'ignore' : 'warn'),
+          ifUnmappedColorsFound: cmykObject.ifUnmappedColorsFound ?? 'warn',
           ifIncompatibleImagesFound:
             cmykObject.ifIncompatibleImagesFound ?? 'warn',
-          // oxlint-disable-next-line typescript/no-deprecated -- preserve overrideMap behavior for existing configurations
-          overrideMap: resolveMapEntries(cmykObject.overrideMap ?? []),
           reserveMap: resolveMapEntries(cmykObject.reserveMap ?? []),
           fallback:
             typeof cmykObject.fallback === 'object'
@@ -768,7 +762,6 @@ export function resolveTaskConfig(
         return {
           ifUnmappedColorsFound: 'warn',
           ifIncompatibleImagesFound: 'warn',
-          overrideMap: [],
           reserveMap: [],
           fallback: undefined,
           mapOutput: undefined,
@@ -999,8 +992,7 @@ export function resolveTaskConfig(
   };
 
   const copyAsset = {
-    // oxlint-disable-next-line typescript/no-deprecated
-    includes: config.copyAsset?.includes ?? config.includeAssets ?? [],
+    includes: config.copyAsset?.includes ?? [],
     excludes: config.copyAsset?.excludes ?? [],
     fileExtensions: [
       ...new Set([
@@ -1367,8 +1359,7 @@ function resolveComposedProjectConfig({
     themeIndexes.add(t);
   });
   const tocConfig = {
-    // oxlint-disable-next-line typescript/no-deprecated
-    tocTitle: config.toc?.title ?? config?.tocTitle ?? TOC_TITLE,
+    tocTitle: config.toc?.title ?? TOC_TITLE,
     ...(config.toc?.compose && {
       compose: config.toc.compose,
     }),

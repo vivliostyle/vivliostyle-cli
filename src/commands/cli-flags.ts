@@ -32,8 +32,6 @@ export interface CliFlags {
   sandbox?: boolean;
   executableBrowser?: string;
   browserUrl?: string;
-  /** @deprecated */
-  http?: boolean;
   viewer?: string;
   viewerParam?: string;
   browser?: string;
