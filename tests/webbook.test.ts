@@ -343,12 +343,11 @@ it('does not write remote resources outside of the output directory', async () =
     '/remote/..\\..\\..\\escaped.png': 'image',
     '/remote/a\\b.png': 'image',
   });
+  const servedFiles = new Set(Object.keys(vol.toJSON()));
   await runCommand(['build', 'https://example.com/remote/', '-o', 'output'], {
     cwd: '/work/project',
   });
-  const written = Object.keys(vol.toJSON()).filter(
-    (v) => !v.startsWith('/remote/'),
-  );
+  const written = Object.keys(vol.toJSON()).filter((v) => !servedFiles.has(v));
   expect(written).toContain('/work/project/output/remote/a/b.png');
   expect(written.filter((v) => v.includes('escaped.png'))).toEqual([]);
 });
