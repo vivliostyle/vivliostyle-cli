@@ -700,27 +700,6 @@ describe('browser cache cleanup', () => {
     ]);
     expect(mockedInstall).toHaveBeenCalledOnce();
   });
-
-  it.each([`linux-${buildId}`, `${buildId}-chrome.zip`])(
-    'stops before installing when %s cannot be removed',
-    async (name) => {
-      addBrowser(name, 8);
-      vi.spyOn(fs.promises, 'rename').mockRejectedValue(errorWithCode('EPERM'));
-
-      await expect(launch()).rejects.toThrow(name);
-
-      expect(mockedInstall).not.toHaveBeenCalled();
-    },
-  );
-
-  it('removes a browser in place when the file system cannot rename it', async () => {
-    addBrowser('linux-140.0.0.0', 8);
-    vi.spyOn(fs.promises, 'rename').mockRejectedValue(errorWithCode('EXDEV'));
-
-    await expect(launch()).rejects.toThrow('Browser launch stopped');
-
-    expect(fs.readdirSync(chromeDir)).toEqual([]);
-  });
 });
 
 describe('writable HOME fallback', () => {

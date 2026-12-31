@@ -343,37 +343,6 @@ async function resolveBuildId({
   return buildId;
 }
 
-const REMOVING_ENTRY_PREFIX = '.removing-';
-
-// Recursive removal is not atomic. Renaming first ensures that an entry whose
-// removal fails or is interrupted never stays at a path where it would be
-// mistaken for a usable browser or archive.
-async function removeBrowserEntry(entryPath: string) {
-  let removingPath = entryPath;
-  if (!upath.basename(entryPath).startsWith(REMOVING_ENTRY_PREFIX)) {
-    const renamedPath = upath.join(
-      upath.dirname(entryPath),
-      `${REMOVING_ENTRY_PREFIX}${randomUUID()}`,
-    );
-    try {
-      await fs.promises.rename(entryPath, renamedPath);
-      removingPath = renamedPath;
-    } catch (error) {
-      // overlayfs cannot rename directories that come from an image layer
-      if (
-        !(error instanceof Error && 'code' in error && error.code === 'EXDEV')
-      ) {
-        throw error;
-      }
-    }
-  }
-  await fs.promises.rm(removingPath, {
-    recursive: true,
-    force: true,
-    maxRetries: 3,
-  });
-}
-
 async function cleanupOutdatedBrowsers(missingExecutablePath: string) {
   for (const browser of Object.values(browserEnumMap)) {
     const browsersDir = upath.join(getPuppeteerCacheDir(), browser);
@@ -390,13 +359,6 @@ async function cleanupOutdatedBrowsers(missingExecutablePath: string) {
       );
       continue;
     }
-    // @puppeteer/browsers installs to `<platform>-<buildId>` and downloads to
-    // `<buildId>-<archive name>`. It reuses an existing archive even if
-    // truncated, and refuses to install over an incomplete directory.
-    const [installDirName] = upath
-      .relative(browsersDir, missingExecutablePath)
-      .split('/');
-    const archivePrefix = `${installDirName.slice(installDirName.indexOf('-') + 1)}-`;
     for (const entry of entries) {
       const entryPath = upath.join(browsersDir, entry);
       try {
@@ -405,24 +367,24 @@ async function cleanupOutdatedBrowsers(missingExecutablePath: string) {
         // during downloads and should be deleted.
         if (
           !stat.isDirectory() ||
-          entry === installDirName ||
-          entry.startsWith(REMOVING_ENTRY_PREFIX) ||
+          entry.startsWith('.removing-') ||
+          // An incomplete installation makes @puppeteer/browsers refuse to
+          // install the same build again.
+          upath.normalize(missingExecutablePath).startsWith(`${entryPath}/`) ||
           Date.now() - stat.mtimeMs > 7 * 24 * 60 * 60 * 1000
         ) {
           Logger.debug(`Removing outdated browser at ${entryPath}`);
-          await removeBrowserEntry(entryPath);
+          // Recursive removal is not atomic, so move the entry away first to
+          // avoid leaving a partially removed browser that looks usable.
+          const removingPath = upath.join(
+            browsersDir,
+            `.removing-${randomUUID()}`,
+          );
+          await fs.promises.rename(entryPath, removingPath);
+          await fs.promises.rm(removingPath, { recursive: true, force: true });
         }
       } catch (error) {
         const thrownError = toError(error);
-        if (
-          (entry === installDirName || entry.startsWith(archivePrefix)) &&
-          fs.existsSync(entryPath)
-        ) {
-          throw new Error(
-            `Cannot install the browser because the files left by an incomplete installation could not be removed. Please delete ${entryPath} and try again.\n${thrownError}`,
-            { cause: error },
-          );
-        }
         Logger.logWarn(
           `Failed to remove the outdated browser (${entryPath}): ${thrownError}`,
         );
