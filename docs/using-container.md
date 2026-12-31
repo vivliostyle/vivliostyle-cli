@@ -58,7 +58,7 @@ Use the slim image if the project provides all the fonts it uses. Characters wit
 
 ## Fonts
 
-Fonts installed on the host are not available in the container. The standard image includes the Noto fonts, and the names of major Japanese fonts such as Hiragino Mincho ProN and Yu Gothic are replaced with Noto Serif CJK JP or Noto Sans CJK JP. To use other fonts, place the font files in the project and specify them with `@font-face`, or use web fonts.
+Fonts installed on the host are not available in the container. The standard image includes the Noto fonts. To use other fonts, place the font files in the project and specify them with `@font-face`, or use web fonts.
 
 ```css
 @font-face {
@@ -67,7 +67,7 @@ Fonts installed on the host are not available in the container. The standard ima
 }
 ```
 
-The slim image includes no fonts for text and does not replace font names, so provide every font that the publication uses, including the fonts for code blocks and symbols. Instead of `@font-face`, you can also mount a directory of font files on a directory under `/usr/share/fonts` and refer to the fonts by name.
+The slim image includes no fonts for text, so provide every font that the publication uses, including the fonts for code blocks and symbols. Instead of `@font-face`, you can also mount a directory of font files on a directory under `/usr/share/fonts` and refer to the fonts by name.
 
 ```sh
 docker run --rm -v "$(pwd):/data" -v "$(pwd)/fonts:/usr/share/fonts/mounted:ro" ghcr.io/vivliostyle/cli:latest-slim build

@@ -340,6 +340,11 @@ exec "$0.real" "$@" 2> "$fifo"
     //   builds use the GPU, but the result would depend on the host machine,
     //   which does not contribute to reproducibility.
     /Could not dlopen libGL\.so\.1/v,
+    // ANGLE also reports the missing libGL through stdio, and glibc writes
+    // unbuffered output in chunks of 128 bytes. The rest of the message ends up
+    // on its own line when another Chrome process writes between the chunks. For
+    // any other library, the first chunk is still reported.
+    /^shared object file: No such file or directory$/v,
     /eglInitialize OpenGL(?:ES)? failed with error EGL_NOT_INITIALIZED/v,
     /Initialization of all \(2\) EGL display types failed/v,
     /GLDisplayEGL::Initialize failed/v,
