@@ -238,10 +238,10 @@ RUN --security=insecure \
     # others, one dpkg run per line. Put each package below the packages whose
     # maintainer scripts use it.
     # To recreate the lists, empty them, rebuild, and update them from the
-    # failures. A docker-image.test.ts failure indicates a package to keep. If
+    # failures. A docker.test.ts failure indicates a package to keep. If
     # a maintainer script cannot find a program or library during the purge,
     # move the package that provides it to a lower line. When a use case fails,
-    # add a test for it to docker-image.test.ts so recreating the lists later
+    # add a test for it to docker.test.ts so recreating the lists later
     # does not break it.
     --customize-hook=' \
       RUNTIME_DEPS=" \

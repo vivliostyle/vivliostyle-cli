@@ -10,16 +10,9 @@ import {
   type StartedTestContainer,
   Wait,
 } from 'testcontainers';
-import { describe, expect, it, onTestFailed } from 'vitest';
+import { describe, expect, inject, it, onTestFailed } from 'vitest';
 
-const IMAGE_ENV = 'VIVLIOSTYLE_CLI_IMAGE';
-const IMAGE = (() => {
-  const image = process.env[IMAGE_ENV];
-  if (!image) {
-    throw new Error(`${IMAGE_ENV} must name the image under test`);
-  }
-  return image;
-})();
+const IMAGE = inject('dockerImage');
 
 const IMAGE_INSPECT = await (
   await getContainerRuntimeClient()
@@ -53,11 +46,7 @@ const KEEP_ARTIFACT_DIR = (() => {
   return resolved;
 })();
 
-const DOCKER_FIXTURE_DIR = path.join(
-  import.meta.dirname,
-  'fixtures',
-  'docker-image',
-);
+const DOCKER_FIXTURE_DIR = path.join(import.meta.dirname, '../fixtures/docker');
 
 function sh(
   container: StartedTestContainer,
@@ -114,7 +103,9 @@ async function runOneShot(
 const Timeout = {
   LIGHT: 60_000,
   MEDIUM: 120_000,
-  HEAVY: 240_000,
+  // A preview test can spend one MEDIUM budget on its sidecar and another on
+  // the painted frame, so this has to stay above their sum.
+  HEAVY: 300_000,
 } as const;
 
 function printOnFailure(output: string): void {
@@ -563,7 +554,7 @@ exec "$0.real" "$@" 2> "$fifo"
         });
       })
       .withWaitStrategy(Wait.forLogMessage(READY))
-      .withStartupTimeout(Timeout.LIGHT)
+      .withStartupTimeout(Timeout.MEDIUM)
       .start();
     const vivliostyle = new GenericContainer(IMAGE)
       .withNetworkMode(`container:${sidecar.getId()}`)

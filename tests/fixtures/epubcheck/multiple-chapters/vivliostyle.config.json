@@ -1,0 +1,14 @@
+{
+  "title": "EPUBCheck fixture",
+  "author": "Vivliostyle",
+  "language": "en",
+  "entry": [
+    "preface.md",
+    "chapters/one.md",
+    "chapters/two.html"
+  ],
+  "toc": {
+    "title": "Contents",
+    "sectionDepth": 3
+  }
+}

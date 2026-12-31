@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Embedded content</title>
+  </head>
+  <body>
+    <h1>Embedded content</h1>
+    <p>
+      <math><msup><mi>x</mi><mn>2</mn></msup></math>
+    </p>
+    <svg width="10" height="10" viewBox="0 0 10 10" role="img" aria-label="Square">
+      <rect width="10" height="10"></rect>
+    </svg>
+    <audio src="https://example.com/audio.mp3" controls></audio>
+    <p id="target">Text.</p>
+    <script>
+      document.getElementById('target').dataset.ready = 'true';
+    </script>
+  </body>
+</html>

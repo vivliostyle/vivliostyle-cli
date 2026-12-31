@@ -1,0 +1,10 @@
+{
+  "title": "縦書きの本",
+  "author": "Vivliostyle",
+  "language": "ja",
+  "readingProgression": "rtl",
+  "entry": "manuscript.md",
+  "toc": {
+    "title": "目次"
+  }
+}
