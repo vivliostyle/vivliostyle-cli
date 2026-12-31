@@ -16,8 +16,6 @@ import * as v from 'valibot';
 import type { ResolvedConfig as ResolvedViteConfig, UserConfig } from 'vite';
 
 import {
-  CONTAINER_LOCAL_HOSTNAME,
-  CONTAINER_URL,
   COVER_HTML_FILENAME,
   COVER_HTML_IMAGE_ALT,
   DEFAULT_BROWSER_VERSIONS,
@@ -32,11 +30,9 @@ import { resolveLocalStyleFile } from '../processor/css.js';
 import { readMarkdownMetadata } from '../processor/markdown.js';
 import { resolveProxyBypass } from '../proxy.js';
 import {
-  cliVersion,
   cwd as defaultCwd,
   detectBrowserPlatform,
   getEpubRootDir,
-  isInContainer,
   isValidUri,
   pathContains,
   pathEquals,
@@ -298,7 +294,6 @@ function resolvePdfxConfig(
 export interface CmykConfig {
   ifUnmappedColorsFound: 'warn' | 'error' | 'ignore';
   ifIncompatibleImagesFound: 'warn' | 'error' | 'ignore';
-  overrideMap: CmykMapEntry[];
   reserveMap: CmykMapEntry[];
   fallback: CmykConvertFunction | CmykConversion | undefined;
   mapOutput: string | undefined;
@@ -307,9 +302,6 @@ export interface CmykConfig {
 export interface PdfOutput {
   format: 'pdf';
   path: string;
-  renderMode: 'local' | 'docker';
-  preflight: 'press-ready' | 'press-ready-local' | undefined;
-  preflightOption: string[];
   cmyk: CmykConfig | false;
   replaceImage: ResolvedReplaceImageConfig;
   defaultRgbProfile?: string;
@@ -405,7 +397,6 @@ export type ResolvedTaskConfig = {
         password: string | undefined;
       }
     | undefined;
-  image: string;
   viewer: string | undefined;
   viewerParam: string | undefined;
   logLevel: 'silent' | 'info' | 'verbose' | 'debug';
@@ -708,7 +699,6 @@ export function resolveTaskConfig(
         password: options.proxyPass,
       }
     : undefined;
-  const image = config.image ?? `${CONTAINER_URL}:${cliVersion}`;
   const viewer = config.viewer ?? undefined;
   const viewerParam = config.viewerParam ?? undefined;
   const logLevel = options.logLevel ?? 'silent';
@@ -755,14 +745,9 @@ export function resolveTaskConfig(
             : undefined;
       if (cmykObject) {
         return {
-          ifUnmappedColorsFound:
-            cmykObject.ifUnmappedColorsFound ??
-            // oxlint-disable-next-line typescript/no-deprecated -- preserve warnUnmapped behavior for existing configurations
-            (cmykObject.warnUnmapped === false ? 'ignore' : 'warn'),
+          ifUnmappedColorsFound: cmykObject.ifUnmappedColorsFound ?? 'warn',
           ifIncompatibleImagesFound:
             cmykObject.ifIncompatibleImagesFound ?? 'warn',
-          // oxlint-disable-next-line typescript/no-deprecated -- preserve overrideMap behavior for existing configurations
-          overrideMap: resolveMapEntries(cmykObject.overrideMap ?? []),
           reserveMap: resolveMapEntries(cmykObject.reserveMap ?? []),
           fallback:
             typeof cmykObject.fallback === 'object'
@@ -777,7 +762,6 @@ export function resolveTaskConfig(
         return {
           ifUnmappedColorsFound: 'warn',
           ifIncompatibleImagesFound: 'warn',
-          overrideMap: [],
           reserveMap: [],
           fallback: undefined,
           mapOutput: undefined,
@@ -878,41 +862,8 @@ export function resolveTaskConfig(
       );
     };
 
-    // Resolve preflight with priority:
-    // CLI > pdfPostprocess.preflight > pdfPostprocess.pressReady > legacy pressReady
-    const resolveDefaultPreflight = ():
-      | 'press-ready'
-      | 'press-ready-local'
-      | undefined => {
-      if (options.preflight) {
-        return options.preflight;
-      }
-      const pp = config.pdfPostprocess;
-      if (pp && 'preflight' in pp) {
-        return pp.preflight;
-      }
-      // Fallback to legacy pressReady only if pdfPostprocess.pressReady is not set
-      // oxlint-disable-next-line typescript/no-deprecated
-      if (config.pressReady) {
-        return 'press-ready';
-      }
-      return undefined;
-    };
-
-    // Resolve preflightOption with priority:
-    // CLI > pdfPostprocess.preflightOption > []
-    const resolveDefaultPreflightOption = (): string[] => {
-      if (options.preflightOption) {
-        return options.preflightOption;
-      }
-      return config.pdfPostprocess?.preflightOption ?? [];
-    };
-
     const defaultPdfOptions: Omit<PdfOutput, 'path'> = {
       format: 'pdf',
-      renderMode: options.renderMode ?? 'local',
-      preflight: resolveDefaultPreflight(),
-      preflightOption: resolveDefaultPreflightOption(),
       cmyk: resolveCmykConfig(config.pdfPostprocess?.cmyk),
       replaceImage: resolveReplaceImageConfig(
         config.pdfPostprocess?.replaceImage,
@@ -935,36 +886,6 @@ export function resolveTaskConfig(
             const targetPp = target.pdfPostprocess;
             const { pdfPostprocess: _, ...targetRest } = target;
 
-            // Resolve preflight: output.pdfPostprocess > output.preflight > default
-            /* oxlint-disable typescript/no-deprecated */
-            const resolvedPreflight = (() => {
-              if (options.preflight) {
-                return options.preflight;
-              }
-              if (targetPp?.preflight) {
-                return targetPp.preflight;
-              }
-              if (target.preflight) {
-                return target.preflight;
-              }
-              return defaultPdfOptions.preflight;
-            })();
-
-            // Resolve preflightOption: output.pdfPostprocess > output.preflightOption > default
-            const resolvedPreflightOption = (() => {
-              if (options.preflightOption) {
-                return options.preflightOption;
-              }
-              if (targetPp?.preflightOption) {
-                return targetPp.preflightOption;
-              }
-              if (target.preflightOption) {
-                return target.preflightOption;
-              }
-              return defaultPdfOptions.preflightOption;
-            })();
-            /* oxlint-enable typescript/no-deprecated */
-
             // Resolve cmyk: output.pdfPostprocess > build.pdfPostprocess
             const resolvedCmyk =
               targetPp?.cmyk === undefined
@@ -982,8 +903,6 @@ export function resolveTaskConfig(
               ...targetRest,
               format,
               path: outputPath,
-              preflight: resolvedPreflight,
-              preflightOption: resolvedPreflightOption,
               cmyk: resolvedCmyk,
               replaceImage: resolvedReplaceImage,
               defaultRgbProfile: targetPp?.defaultRgbProfile
@@ -1024,15 +943,6 @@ export function resolveTaskConfig(
   })();
 
   if (browser.url) {
-    if (
-      outputs.some(
-        (target) => target.format === 'pdf' && target.renderMode === 'docker',
-      )
-    ) {
-      throw new Error(
-        '--browser-url cannot be used with Docker PDF rendering.',
-      );
-    }
     if (browser.type === 'firefox') {
       throw new Error(
         '--browser-url requires Chromium and cannot be used with Firefox.',
@@ -1056,25 +966,10 @@ export function resolveTaskConfig(
   }
 
   const { server, rootUrl } = (() => {
-    let host = config.server?.host ?? false;
+    const host = config.server?.host ?? false;
     // oxlint-disable-next-line typescript/prefer-nullish-coalescing
     const allowedHosts = config.server?.allowedHosts || [];
     const port = config.server?.port ?? 13000;
-    if (
-      outputs.some(
-        (target) => target.format === 'pdf' && target.renderMode === 'docker',
-      ) &&
-      !isInContainer()
-    ) {
-      // Docker render mode requires wildcard host to allow access from the container
-      host = true;
-      if (
-        Array.isArray(allowedHosts) &&
-        !allowedHosts.includes(CONTAINER_LOCAL_HOSTNAME)
-      ) {
-        allowedHosts.push(CONTAINER_LOCAL_HOSTNAME);
-      }
-    }
     const rootHostname = host
       ? host === true
         ? '0.0.0.0'
@@ -1097,8 +992,7 @@ export function resolveTaskConfig(
   };
 
   const copyAsset = {
-    // oxlint-disable-next-line typescript/no-deprecated
-    includes: config.copyAsset?.includes ?? config.includeAssets ?? [],
+    includes: config.copyAsset?.includes ?? [],
     excludes: config.copyAsset?.excludes ?? [],
     fileExtensions: [
       ...new Set([
@@ -1200,7 +1094,6 @@ export function resolveTaskConfig(
     sandbox,
     browser,
     proxy,
-    image,
     viewer,
     viewerParam,
     logLevel,
@@ -1466,8 +1359,7 @@ function resolveComposedProjectConfig({
     themeIndexes.add(t);
   });
   const tocConfig = {
-    // oxlint-disable-next-line typescript/no-deprecated
-    tocTitle: config.toc?.title ?? config?.tocTitle ?? TOC_TITLE,
+    tocTitle: config.toc?.title ?? TOC_TITLE,
     ...(config.toc?.compose && {
       compose: config.toc.compose,
     }),

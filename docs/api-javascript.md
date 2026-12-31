@@ -94,7 +94,7 @@ build({
 
 ###### cmyk?
 
-`boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `overrideMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `warnUnmapped?`: `boolean`; \} = `CmykSchema`
+`boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; \} = `CmykSchema`
 
 ###### config?
 
@@ -152,10 +152,6 @@ build({
 
 `boolean` = `...`
 
-###### image?
-
-`string` = `...`
-
 ###### input?
 
 `string` = `...`
@@ -196,18 +192,6 @@ build({
 
 `number` = `...`
 
-###### preflight?
-
-`"press-ready"` \| `"press-ready-local"` = `...`
-
-###### preflightOption?
-
-`string` \| `string`[] = `...`
-
-###### pressReady?
-
-`boolean` = `...`
-
 ###### projectPath?
 
 `string` = `...`
@@ -235,10 +219,6 @@ build({
 ###### readingProgression?
 
 `"ltr"` \| `"rtl"` = `...`
-
-###### renderMode?
-
-`"local"` \| `"docker"` = `...`
 
 ###### sandbox?
 
@@ -350,7 +330,7 @@ Scaffold a new Vivliostyle project.
 
 ###### cmyk?
 
-`boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `overrideMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `warnUnmapped?`: `boolean`; \} = `CmykSchema`
+`boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; \} = `CmykSchema`
 
 ###### config?
 
@@ -408,10 +388,6 @@ Scaffold a new Vivliostyle project.
 
 `boolean` = `...`
 
-###### image?
-
-`string` = `...`
-
 ###### input?
 
 `string` = `...`
@@ -452,18 +428,6 @@ Scaffold a new Vivliostyle project.
 
 `number` = `...`
 
-###### preflight?
-
-`"press-ready"` \| `"press-ready-local"` = `...`
-
-###### preflightOption?
-
-`string` \| `string`[] = `...`
-
-###### pressReady?
-
-`boolean` = `...`
-
 ###### projectPath?
 
 `string` = `...`
@@ -491,10 +455,6 @@ Scaffold a new Vivliostyle project.
 ###### readingProgression?
 
 `"ltr"` \| `"rtl"` = `...`
-
-###### renderMode?
-
-`"local"` \| `"docker"` = `...`
 
 ###### sandbox?
 
@@ -737,7 +697,7 @@ Scaffold a new Vivliostyle theme package.
 
 ###### cmyk?
 
-`boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `overrideMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `warnUnmapped?`: `boolean`; \} = `CmykSchema`
+`boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; \} = `CmykSchema`
 
 ###### config?
 
@@ -795,10 +755,6 @@ Scaffold a new Vivliostyle theme package.
 
 `boolean` = `...`
 
-###### image?
-
-`string` = `...`
-
 ###### input?
 
 `string` = `...`
@@ -839,18 +795,6 @@ Scaffold a new Vivliostyle theme package.
 
 `number` = `...`
 
-###### preflight?
-
-`"press-ready"` \| `"press-ready-local"` = `...`
-
-###### preflightOption?
-
-`string` \| `string`[] = `...`
-
-###### pressReady?
-
-`boolean` = `...`
-
 ###### projectPath?
 
 `string` = `...`
@@ -878,10 +822,6 @@ Scaffold a new Vivliostyle theme package.
 ###### readingProgression?
 
 `"ltr"` \| `"rtl"` = `...`
-
-###### renderMode?
-
-`"local"` \| `"docker"` = `...`
 
 ###### sandbox?
 
@@ -991,7 +931,7 @@ Scaffold a new Vivliostyle theme package.
 
 ###### cmyk?
 
-`boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `overrideMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `warnUnmapped?`: `boolean`; \} = `CmykSchema`
+`boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; \} = `CmykSchema`
 
 ###### config?
 
@@ -1049,10 +989,6 @@ Scaffold a new Vivliostyle theme package.
 
 `boolean` = `...`
 
-###### image?
-
-`string` = `...`
-
 ###### input?
 
 `string` = `...`
@@ -1093,18 +1029,6 @@ Scaffold a new Vivliostyle theme package.
 
 `number` = `...`
 
-###### preflight?
-
-`"press-ready"` \| `"press-ready-local"` = `...`
-
-###### preflightOption?
-
-`string` \| `string`[] = `...`
-
-###### pressReady?
-
-`boolean` = `...`
-
 ###### projectPath?
 
 `string` = `...`
@@ -1132,10 +1056,6 @@ Scaffold a new Vivliostyle theme package.
 ###### readingProgression?
 
 `"ltr"` \| `"rtl"` = `...`
-
-###### renderMode?
-
-`"local"` \| `"docker"` = `...`
 
 ###### sandbox?
 
@@ -1265,7 +1185,7 @@ Open a browser for previewing the publication.
 
 ###### cmyk?
 
-`boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `overrideMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `warnUnmapped?`: `boolean`; \} = `CmykSchema`
+`boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; \} = `CmykSchema`
 
 ###### config?
 
@@ -1323,10 +1243,6 @@ Open a browser for previewing the publication.
 
 `boolean` = `...`
 
-###### image?
-
-`string` = `...`
-
 ###### input?
 
 `string` = `...`
@@ -1367,18 +1283,6 @@ Open a browser for previewing the publication.
 
 `number` = `...`
 
-###### preflight?
-
-`"press-ready"` \| `"press-ready-local"` = `...`
-
-###### preflightOption?
-
-`string` \| `string`[] = `...`
-
-###### pressReady?
-
-`boolean` = `...`
-
 ###### projectPath?
 
 `string` = `...`
@@ -1406,10 +1310,6 @@ Open a browser for previewing the publication.
 ###### readingProgression?
 
 `"ltr"` \| `"rtl"` = `...`
-
-###### renderMode?
-
-`"local"` \| `"docker"` = `...`
 
 ###### sandbox?
 
@@ -1521,7 +1421,7 @@ Validate a Vivliostyle theme package.
 
 ###### cmyk?
 
-`boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `overrideMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `warnUnmapped?`: `boolean`; \} = `CmykSchema`
+`boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; \} = `CmykSchema`
 
 ###### config?
 
@@ -1579,10 +1479,6 @@ Validate a Vivliostyle theme package.
 
 `boolean` = `...`
 
-###### image?
-
-`string` = `...`
-
 ###### input?
 
 `string` = `...`
@@ -1623,18 +1519,6 @@ Validate a Vivliostyle theme package.
 
 `number` = `...`
 
-###### preflight?
-
-`"press-ready"` \| `"press-ready-local"` = `...`
-
-###### preflightOption?
-
-`string` \| `string`[] = `...`
-
-###### pressReady?
-
-`boolean` = `...`
-
 ###### projectPath?
 
 `string` = `...`
@@ -1662,10 +1546,6 @@ Validate a Vivliostyle theme package.
 ###### readingProgression?
 
 `"ltr"` \| `"rtl"` = `...`
-
-###### renderMode?
-
-`"local"` \| `"docker"` = `...`
 
 ###### sandbox?
 
@@ -1891,7 +1771,7 @@ interface to the schema, so a drift in either direction is rejected.
 | <a id="property-browserurl"></a> `browserUrl?` | `string` |
 | <a id="property-category"></a> `category?` | `"novel"` \| `"magazine"` \| `"journal"` \| `"report"` \| `"misc"` |
 | <a id="property-cliversion"></a> `cliVersion` | `string` |
-| <a id="property-cmyk"></a> `cmyk?` | `boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `overrideMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `warnUnmapped?`: `boolean`; \} |
+| <a id="property-cmyk"></a> `cmyk?` | `boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; \} |
 | <a id="property-config"></a> `config?` | `string` |
 | <a id="property-configdata"></a> `configData?` | [`VivliostyleConfigSchema`](#vivliostyleconfigschema) \| `null` |
 | <a id="property-coreversion"></a> `coreVersion` | `string` |
@@ -1907,7 +1787,6 @@ interface to the schema, so a drift in either direction is rejected.
 | <a id="property-executablebrowser"></a> `executableBrowser?` | `string` |
 | <a id="property-host"></a> `host?` | `string` \| `boolean` |
 | <a id="property-ignorehttpserrors"></a> `ignoreHttpsErrors?` | `boolean` |
-| <a id="property-image-1"></a> `image?` | `string` |
 | <a id="property-input"></a> `input?` | `object` |
 | `input.entry` | `string` |
 | `input.format` | `InputFormat` |
@@ -1920,9 +1799,6 @@ interface to the schema, so a drift in either direction is rejected.
 | <a id="property-openviewer"></a> `openViewer?` | `boolean` |
 | <a id="property-output"></a> `output?` | `object` & `object` & `object`[] |
 | <a id="property-port"></a> `port?` | `number` |
-| <a id="property-preflight"></a> `preflight?` | `"press-ready"` \| `"press-ready-local"` |
-| <a id="property-preflightoption"></a> `preflightOption?` | `string`[] |
-| <a id="property-pressready"></a> `pressReady?` | `boolean` |
 | <a id="property-projectpath"></a> `projectPath` | `string` |
 | <a id="property-proxybypass"></a> `proxyBypass?` | `string` |
 | <a id="property-proxypass"></a> `proxyPass?` | `string` |
@@ -1930,7 +1806,6 @@ interface to the schema, so a drift in either direction is rejected.
 | <a id="property-proxyuser"></a> `proxyUser?` | `string` |
 | <a id="property-quick"></a> `quick?` | `boolean` |
 | <a id="property-readingprogression"></a> `readingProgression?` | `"ltr"` \| `"rtl"` |
-| <a id="property-rendermode"></a> `renderMode?` | `"local"` \| `"docker"` |
 | <a id="property-sandbox"></a> `sandbox?` | `boolean` |
 | <a id="property-signal"></a> `signal?` | `AbortSignal` |
 | <a id="property-singledoc"></a> `singleDoc?` | `boolean` |
@@ -1971,7 +1846,7 @@ interface to the schema, so a drift in either direction is rejected.
 | <a id="property-browserurl-1"></a> `browserUrl?` | `string` |
 | <a id="property-category-1"></a> `category` | `"novel"` \| `"magazine"` \| `"journal"` \| `"report"` \| `"misc"` |
 | <a id="property-cliversion-1"></a> `cliVersion` | `string` |
-| <a id="property-cmyk-1"></a> `cmyk?` | `boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `overrideMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; `warnUnmapped?`: `boolean`; \} |
+| <a id="property-cmyk-1"></a> `cmyk?` | `boolean` \| \{ `fallback?`: [`CmykConversion`](#cmykconversion) \| [`CmykConvertFunction`](#cmykconvertfunction); `ifIncompatibleImagesFound?`: `"warn"` \| `"error"` \| `"ignore"`; `ifUnmappedColorsFound?`: `"warn"` \| `"error"` \| `"ignore"`; `mapOutput?`: `string`; `reserveMap?`: \[`string` \| \{ `b`: `number`; `g`: `number`; `r`: `number`; \}, \{ `c`: `number`; `k`: `number`; `m`: `number`; `y`: `number`; \}\][]; \} |
 | <a id="property-config-1"></a> `config?` | `string` |
 | <a id="property-configdata-1"></a> `configData?` | [`VivliostyleConfigSchema`](#vivliostyleconfigschema) \| `null` |
 | <a id="property-coreversion-1"></a> `coreVersion` | `string` |
@@ -1987,7 +1862,6 @@ interface to the schema, so a drift in either direction is rejected.
 | <a id="property-executablebrowser-1"></a> `executableBrowser?` | `string` |
 | <a id="property-host-1"></a> `host?` | `string` \| `boolean` |
 | <a id="property-ignorehttpserrors-1"></a> `ignoreHttpsErrors?` | `boolean` |
-| <a id="property-image-2"></a> `image?` | `string` |
 | <a id="property-input-1"></a> `input?` | `object` |
 | `input.entry` | `string` |
 | `input.format` | `InputFormat` |
@@ -2000,9 +1874,6 @@ interface to the schema, so a drift in either direction is rejected.
 | <a id="property-openviewer-1"></a> `openViewer?` | `boolean` |
 | <a id="property-output-1"></a> `output?` | `object` & `object` & `object`[] |
 | <a id="property-port-1"></a> `port?` | `number` |
-| <a id="property-preflight-1"></a> `preflight?` | `"press-ready"` \| `"press-ready-local"` |
-| <a id="property-preflightoption-1"></a> `preflightOption?` | `string`[] |
-| <a id="property-pressready-1"></a> `pressReady?` | `boolean` |
 | <a id="property-projectpath-1"></a> `projectPath` | `string` |
 | <a id="property-proxybypass-1"></a> `proxyBypass?` | `string` |
 | <a id="property-proxypass-1"></a> `proxyPass?` | `string` |
@@ -2010,7 +1881,6 @@ interface to the schema, so a drift in either direction is rejected.
 | <a id="property-proxyuser-1"></a> `proxyUser?` | `string` |
 | <a id="property-quick-1"></a> `quick?` | `boolean` |
 | <a id="property-readingprogression-1"></a> `readingProgression?` | `"ltr"` \| `"rtl"` |
-| <a id="property-rendermode-1"></a> `renderMode?` | `"local"` \| `"docker"` |
 | <a id="property-sandbox-1"></a> `sandbox?` | `boolean` |
 | <a id="property-signal-1"></a> `signal?` | `AbortSignal` |
 | <a id="property-singledoc-1"></a> `singleDoc?` | `boolean` |

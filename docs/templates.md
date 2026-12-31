@@ -123,7 +123,6 @@ export default defineConfig({
   {{#if theme}}
   theme: {{json theme}},
   {{/if}}
-  image: "ghcr.io/vivliostyle/cli:{{cliVersion}}",
   entry: ["manuscript.md"],
 });
 ```

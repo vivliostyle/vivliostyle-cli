@@ -1,4 +1,8 @@
+import fs from 'node:fs';
+import os from 'node:os';
+
 import { VFM, readMetadata } from '@vivliostyle/vfm';
+import upath from 'upath';
 import * as v from 'valibot';
 import { ValiError } from 'valibot';
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest';
@@ -13,7 +17,7 @@ vi.mock('tinyglobby', async (importOriginal) => {
   return { ...actual, globSync: mockedGlobSync };
 });
 
-import { warnDeprecatedConfig } from '../src/config/load.js';
+import { loadVivliostyleConfig } from '../src/config/load.js';
 import { mergeInlineConfig } from '../src/config/merge.js';
 import {
   resolveTaskConfig,
@@ -37,7 +41,6 @@ import {
   createIccConversion,
   createIccConversionReplacement,
 } from '../src/image-replacement.js';
-import { Logger } from '../src/logger.js';
 import { getTaskConfig, maskConfig, resolveFixture } from './command-util.js';
 
 const findFileEntry = (entries: any[], pathnameSuffix: string) =>
@@ -53,17 +56,7 @@ describe('--browser-url configuration', () => {
   const args = ['build', '--browser-url', browserUrl];
   const cwd = resolveFixture('config');
 
-  it('rejects Docker PDF output from the config file', async () => {
-    await expect(
-      getTaskConfig(args, cwd, {
-        entry: 'manuscript.md',
-        output: { format: 'pdf', path: 'output.pdf', renderMode: 'docker' },
-      }),
-    ).rejects.toThrow('Docker PDF rendering');
-  });
-
   it.each([
-    { flags: ['--render-mode', 'docker'], conflict: 'Docker PDF rendering' },
     { flags: ['--browser', 'firefox'], conflict: 'Firefox' },
     {
       flags: ['--browser', 'chrome@stable'],
@@ -127,7 +120,6 @@ const validConfigData = {
     },
   ],
   size: 'size',
-  pressReady: true,
   language: 'language',
   toc: {
     title: 'TOC',
@@ -600,15 +592,17 @@ it('uses temporary dir for server root dir', async () => {
   });
 });
 
-it('deny config which has incompatible image', async () => {
-  await expect(
-    getTaskConfig(['build'], resolveFixture('config'), {
-      ...validConfigData,
-      image: 'ghcr.io/vivliostyle/cli:0.0.0',
-    }),
-  ).rejects.toThrow(
-    'The specified image is not compatible with the CLI version',
+it('ignores the image option written by earlier versions of the create command', async () => {
+  const configData = {
+    entry: 'manuscript.md',
+    image: 'ghcr.io/vivliostyle/cli:0.0.0',
+  };
+  const config = await getTaskConfig(
+    ['build'],
+    resolveFixture('config'),
+    configData,
   );
+  expect(config).not.toHaveProperty('image');
 });
 
 it('allows per-entry documentProcessor and documentMetadataReader', async () => {
@@ -760,7 +754,6 @@ it('supports pdfPostprocess configuration', async () => {
     cmyk: {
       ifUnmappedColorsFound: 'warn',
       ifIncompatibleImagesFound: 'warn',
-      overrideMap: [],
       reserveMap: [],
       fallback: undefined,
       mapOutput: undefined,
@@ -859,7 +852,6 @@ it('resolves PDF/X output intent profiles from the entry context for each output
       ] as const
     ).map(([version, profile]) => ({
       pdfx: { version, outputIntent: resolveFixture(profile) },
-      preflight: undefined,
       cmyk: false,
     })),
   );
@@ -878,7 +870,6 @@ it('applies a PDF/X label to the default PDF output', async () => {
       version: 'X-4',
       outputIntent: resolveFixture('config/profiles/default.icc'),
     },
-    preflight: undefined,
     cmyk: false,
   });
 });
@@ -1103,7 +1094,7 @@ it('preserves sticky matching across independent source paths', async () => {
   ).toBe(true);
 });
 
-it('resolves CMYK issue policies and the deprecated warnUnmapped option', async () => {
+it('resolves CMYK issue policies', async () => {
   const defaulted = await getTaskConfig(['build'], resolveFixture('config'), {
     entry: 'manuscript.md',
     output: 'output.pdf',
@@ -1131,26 +1122,6 @@ it('resolves CMYK issue policies and the deprecated warnUnmapped option', async 
       ifUnmappedColorsFound: 'error',
       ifIncompatibleImagesFound: 'ignore',
     },
-  });
-
-  const legacy = await getTaskConfig(['build'], resolveFixture('config'), {
-    entry: 'manuscript.md',
-    output: 'output.pdf',
-    pdfPostprocess: { cmyk: { warnUnmapped: false } },
-  });
-  expect(legacy.outputs[0]).toMatchObject({
-    cmyk: { ifUnmappedColorsFound: 'ignore' },
-  });
-
-  const preferred = await getTaskConfig(['build'], resolveFixture('config'), {
-    entry: 'manuscript.md',
-    output: 'output.pdf',
-    pdfPostprocess: {
-      cmyk: { warnUnmapped: false, ifUnmappedColorsFound: 'error' },
-    },
-  });
-  expect(preferred.outputs[0]).toMatchObject({
-    cmyk: { ifUnmappedColorsFound: 'error' },
   });
 });
 
@@ -1377,132 +1348,6 @@ it('gives a config-file CMYK object priority over the top-level API', () => {
   });
 });
 
-it('warns when build-level cmyk config uses warnUnmapped', () => {
-  const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
-  onTestFinished(() => warn.mockRestore());
-  const config = v.parse(VivliostyleConfigSchema, {
-    entry: 'manuscript.md',
-    pdfPostprocess: { cmyk: { warnUnmapped: true } },
-  });
-
-  warnDeprecatedConfig(config);
-
-  expect(warn).toHaveBeenCalledWith(
-    expect.stringContaining('ifUnmappedColorsFound'),
-  );
-});
-
-it('warns when output-level cmyk config uses warnUnmapped', () => {
-  const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
-  onTestFinished(() => warn.mockRestore());
-  const config = v.parse(VivliostyleConfigSchema, {
-    entry: 'manuscript.md',
-    output: {
-      path: 'output.pdf',
-      pdfPostprocess: { cmyk: { warnUnmapped: false } },
-    },
-  });
-
-  warnDeprecatedConfig(config);
-
-  expect(warn).toHaveBeenCalledWith(
-    expect.stringContaining('ifUnmappedColorsFound'),
-  );
-});
-
-it('warns when top-level cmyk config uses warnUnmapped', () => {
-  const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
-  onTestFinished(() => warn.mockRestore());
-  const config = v.parse(VivliostyleConfigSchema, {
-    entry: 'manuscript.md',
-  });
-  const inlineConfig = v.parse(VivliostyleInlineConfig, {
-    cmyk: { warnUnmapped: false },
-  });
-
-  warnDeprecatedConfig(config, inlineConfig);
-
-  expect(warn).toHaveBeenCalledWith(
-    expect.stringContaining('ifUnmappedColorsFound'),
-  );
-});
-
-it('warns when build-level cmyk config uses overrideMap', () => {
-  const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
-  onTestFinished(() => warn.mockRestore());
-  const config = v.parse(VivliostyleConfigSchema, {
-    entry: 'manuscript.md',
-    pdfPostprocess: {
-      cmyk: { overrideMap: [['#000', { c: 0, m: 0, y: 0, k: 10000 }]] },
-    },
-  });
-
-  warnDeprecatedConfig(config);
-
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining("'fallback'"));
-});
-
-it('warns when output-level cmyk config uses overrideMap', () => {
-  const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
-  onTestFinished(() => warn.mockRestore());
-  const config = v.parse(VivliostyleConfigSchema, {
-    entry: 'manuscript.md',
-    output: {
-      path: 'output.pdf',
-      pdfPostprocess: {
-        cmyk: { overrideMap: [['#000', { c: 0, m: 0, y: 0, k: 10000 }]] },
-      },
-    },
-  });
-
-  warnDeprecatedConfig(config);
-
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining("'fallback'"));
-});
-
-it('warns when top-level cmyk config uses overrideMap', () => {
-  const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
-  onTestFinished(() => warn.mockRestore());
-  const config = v.parse(VivliostyleConfigSchema, {
-    entry: 'manuscript.md',
-  });
-  const inlineConfig = v.parse(VivliostyleInlineConfig, {
-    cmyk: { overrideMap: [['#000', { c: 0, m: 0, y: 0, k: 10000 }]] },
-  });
-
-  warnDeprecatedConfig(config, inlineConfig);
-
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining("'fallback'"));
-});
-
-it('pdfPostprocess takes precedence over legacy pressReady option', async () => {
-  const config = await getTaskConfig(['build'], resolveFixture('config'), {
-    entry: 'manuscript.md',
-    // legacy option (fallback)
-    pressReady: true,
-    pdfPostprocess: {
-      // this takes precedence
-      preflight: undefined,
-    },
-  });
-  expect(config.outputs[0]).toMatchObject({
-    format: 'pdf',
-    preflight: undefined,
-  });
-});
-
-it('legacy pressReady works as fallback when pdfPostprocess not specified', async () => {
-  const config = await getTaskConfig(['build'], resolveFixture('config'), {
-    entry: 'manuscript.md',
-    // used since pdfPostprocess.pressReady is not specified
-    pressReady: true,
-  });
-  expect(config.outputs[0]).toMatchObject({
-    format: 'pdf',
-    preflight: 'press-ready',
-  });
-});
-
 it('output-level pdfPostprocess overrides build-level', async () => {
   const config = await getTaskConfig(['build'], resolveFixture('config'), {
     entry: 'manuscript.md',
@@ -1519,7 +1364,6 @@ it('output-level pdfPostprocess overrides build-level', async () => {
     cmyk: {
       ifUnmappedColorsFound: 'warn',
       ifIncompatibleImagesFound: 'warn',
-      overrideMap: [],
       reserveMap: [],
       fallback: undefined,
       mapOutput: undefined,
@@ -1527,13 +1371,12 @@ it('output-level pdfPostprocess overrides build-level', async () => {
   });
 });
 
-it('cmyk overrideMap and reserveMap accept hex color strings', async () => {
+it('cmyk reserveMap accepts hex color strings', async () => {
   const config = await getTaskConfig(['build'], resolveFixture('config'), {
     entry: 'manuscript.md',
     output: 'output.pdf',
     pdfPostprocess: {
       cmyk: {
-        overrideMap: [['#ff0000', { c: 0, m: 10000, y: 10000, k: 0 }]],
         reserveMap: [
           ['#00ff00', { c: 10000, m: 0, y: 10000, k: 0 }],
           ['#abc', { c: 1000, m: 2000, y: 3000, k: 4000 }],
@@ -1546,12 +1389,6 @@ it('cmyk overrideMap and reserveMap accept hex color strings', async () => {
   expect(config.outputs[0]).toMatchObject({
     format: 'pdf',
     cmyk: {
-      overrideMap: [
-        [
-          { r: 10000, g: 0, b: 0 },
-          { c: 0, m: 10000, y: 10000, k: 0 },
-        ],
-      ],
       reserveMap: [
         [
           { r: 0, g: 10000, b: 0 },
@@ -1574,7 +1411,7 @@ it('cmyk overrideMap and reserveMap accept hex color strings', async () => {
   });
 });
 
-it('cmyk overrideMap and reserveMap accept mixed hex and object entries', async () => {
+it('cmyk reserveMap accepts mixed hex and object entries', async () => {
   const config = await getTaskConfig(['build'], resolveFixture('config'), {
     entry: 'manuscript.md',
     output: 'output.pdf',
@@ -1607,47 +1444,114 @@ it('cmyk overrideMap and reserveMap accept mixed hex and object entries', async 
   });
 });
 
-it('output-level pdfPostprocess.preflight overrides output.preflight', async () => {
-  const config = await getTaskConfig(['build'], resolveFixture('config'), {
-    entry: 'manuscript.md',
-    output: [
-      {
-        path: 'output.pdf',
-        // legacy option (fallback)
-        preflight: 'press-ready',
-        pdfPostprocess: {
-          // this takes precedence
-          preflight: 'press-ready-local',
+it.each([
+  { config: { pressReady: false }, message: /'pressReady'.*issues\/949/v },
+  {
+    config: { output: { path: 'output.pdf', renderMode: 'local' } },
+    message: /'renderMode'.*docs\/using-container\.md/v,
+  },
+  {
+    config: { output: [{ path: 'output.pdf', renderMode: 'docker' }] },
+    message: /'renderMode'.*docs\/using-container\.md/v,
+  },
+  {
+    config: { output: [{ path: 'output.pdf', preflight: 'press-ready' }] },
+    message: /'preflight'.*issues\/949/v,
+  },
+  {
+    config: { output: [{ path: 'output.pdf', preflightOption: [] }] },
+    message: /'preflightOption'.*issues\/949/v,
+  },
+  {
+    config: { pdfPostprocess: { preflight: 'press-ready-local' } },
+    message: /'preflight'.*issues\/949/v,
+  },
+  {
+    config: { pdfPostprocess: { preflightOption: ['gray-scale'] } },
+    message: /'preflightOption'.*issues\/949/v,
+  },
+  {
+    config: {
+      output: [
+        'first.pdf',
+        { path: 'output.pdf', pdfPostprocess: { preflight: 'press-ready' } },
+      ],
+    },
+    message: /'preflight'.*issues\/949/v,
+  },
+  {
+    config: { includeAssets: 'images/**' },
+    message: /'includeAssets'.*'copyAsset\.includes'/v,
+  },
+  { config: { tocTitle: 'Contents' }, message: /'tocTitle'.*'toc\.title'/v },
+  { config: { http: false }, message: /'http'.*always used/v },
+  {
+    config: { pdfPostprocess: { cmyk: { warnUnmapped: false } } },
+    message: /'warnUnmapped'.*'ifUnmappedColorsFound'/v,
+  },
+  {
+    config: { pdfPostprocess: { cmyk: { overrideMap: [] } } },
+    message: /'overrideMap'.*'fallback'/v,
+  },
+  {
+    config: {
+      output: [
+        'first.pdf',
+        {
+          path: 'output.pdf',
+          pdfPostprocess: { cmyk: { warnUnmapped: true } },
         },
-      },
-    ],
-  });
-  expect(config.outputs[0]).toMatchObject({
-    format: 'pdf',
-    preflight: 'press-ready-local',
-  });
+      ],
+    },
+    message: /'warnUnmapped'.*'ifUnmappedColorsFound'/v,
+  },
+])('rejects a config with a removed option: $config', ({ config, message }) => {
+  const task = { entry: 'manuscript.md', ...config };
+  expect(() => v.parse(VivliostyleConfigSchema, task)).toThrow(message);
+  expect(() => v.parse(VivliostyleConfigSchema, [task])).toThrow(message);
 });
 
-it('warns when output config uses deprecated renderMode: docker', () => {
-  const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
-  onTestFinished(() => warn.mockRestore());
-  const config = v.parse(VivliostyleConfigSchema, {
-    entry: 'manuscript.md',
-    output: [{ path: 'output.pdf', renderMode: 'docker' }],
-  });
-  warnDeprecatedConfig(config);
-  expect(warn).toHaveBeenCalledWith(
-    expect.stringContaining('vivliostyle-cli/issues/823'),
-  );
+it.each([
+  {
+    option: { renderMode: 'docker' },
+    message: /'renderMode'.*docs\/using-container\.md/v,
+  },
+  { option: { pressReady: true }, message: /'pressReady'.*issues\/949/v },
+  {
+    option: { preflight: 'press-ready' },
+    message: /'preflight'.*issues\/949/v,
+  },
+  {
+    option: { preflightOption: ['gray-scale'] },
+    message: /'preflightOption'.*issues\/949/v,
+  },
+  {
+    option: { cmyk: { warnUnmapped: false } },
+    message: /'warnUnmapped'.*'ifUnmappedColorsFound'/v,
+  },
+  {
+    option: { cmyk: { overrideMap: [] } },
+    message: /'overrideMap'.*'fallback'/v,
+  },
+])('rejects a removed inline option: $option', ({ option, message }) => {
+  expect(() => v.parse(VivliostyleInlineConfig, option)).toThrow(message);
 });
 
-it('warns when --render-mode docker is passed as an inline option', () => {
-  const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
-  onTestFinished(() => warn.mockRestore());
-  const config = v.parse(VivliostyleConfigSchema, { entry: 'manuscript.md' });
-  config.inlineOptions.renderMode = 'docker';
-  warnDeprecatedConfig(config);
-  expect(warn).toHaveBeenCalledWith(
-    expect.stringContaining('vivliostyle-cli/issues/823'),
+it('points at a removed option in the config file', async () => {
+  const cwd = fs.mkdtempSync(upath.join(os.tmpdir(), 'vs-cli-config-'));
+  onTestFinished(() => {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  });
+  fs.writeFileSync(
+    upath.join(cwd, 'vivliostyle.config.json'),
+    JSON.stringify({
+      entry: 'manuscript.md',
+      output: ['first.pdf', { path: 'output.pdf', renderMode: 'docker' }],
+    }),
   );
+  await expect(loadVivliostyleConfig({ cwd })).rejects.toMatchObject({
+    detail: expect.stringMatching(
+      /'renderMode'.*docs\/using-container\.md/v,
+    ) as string,
+  });
 });

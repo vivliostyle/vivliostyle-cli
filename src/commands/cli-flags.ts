@@ -24,21 +24,14 @@ export interface CliFlags {
   userStyle?: string;
   singleDoc?: boolean;
   quick?: boolean;
-  pressReady?: boolean;
   title?: string;
   author?: string;
   language?: string;
   readingProgression?: 'ltr' | 'rtl';
   timeout?: number;
-  renderMode?: 'local' | 'docker';
-  preflight?: 'press-ready' | 'press-ready-local';
-  preflightOption?: string[];
   sandbox?: boolean;
   executableBrowser?: string;
   browserUrl?: string;
-  image?: string;
-  /** @deprecated */
-  http?: boolean;
   viewer?: string;
   viewerParam?: string;
   browser?: string;

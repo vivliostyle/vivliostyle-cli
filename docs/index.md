@@ -15,6 +15,7 @@
 - [Creating Table of Contents Page](./toc-page.md)
 - [Creating Cover Page](./cover-page.md)
 - [Special Output Settings](./special-output-settings.md)
+- [Using the Container Image](./using-container.md)
 - [Frontend Framework Support](./frontend-framework-support.md)
 
 </li>

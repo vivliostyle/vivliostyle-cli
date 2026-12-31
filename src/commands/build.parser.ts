@@ -89,13 +89,6 @@ custom(comma separated): 182mm,257mm or 8.5in,11in`,
       'Additional user stylesheet for Vivliostyle viewer.',
     )
     .option('-d, --single-doc', 'single HTML document input')
-    .addOption(
-      new Option(
-        '-p, --press-ready',
-        `make generated PDF compatible with press ready PDF/X-1a [false]
-This option is equivalent with "--preflight press-ready" (note: deprecated, see https://github.com/vivliostyle/vivliostyle-cli/issues/949)`,
-      ).hideHelp(),
-    )
     .option(
       '-t, --timeout <seconds>',
       `timeout limit for waiting Vivliostyle process [300]`,
@@ -111,31 +104,6 @@ This option is equivalent with "--preflight press-ready" (note: deprecated, see 
         'Direction of reading progression',
       ).choices(['ltr', 'rtl']),
     )
-    .addOption(
-      new Option(
-        '--render-mode <mode>',
-        'if docker is set, Vivliostyle tries to render PDF on Docker container [local] (note: `docker` is deprecated, see https://github.com/vivliostyle/vivliostyle-cli/issues/823)',
-      )
-        .choices(['local', 'docker'])
-        .hideHelp(),
-    )
-    .addOption(
-      new Option(
-        '--preflight <mode>',
-        'apply the process to generate PDF for printing (note: `press-ready` and `press-ready-local` are deprecated, see https://github.com/vivliostyle/vivliostyle-cli/issues/949)',
-      )
-        .choices(['press-ready', 'press-ready-local'])
-        .hideHelp(),
-    )
-    .addOption(
-      new Option(
-        '--preflight-option <options...>',
-        `options for preflight process (ex: gray-scale, enforce-outline)
-Please refer the document of press-ready for further information.
-https://github.com/vibranthq/press-ready
-(note: deprecated together with --preflight, see https://github.com/vivliostyle/vivliostyle-cli/issues/949)`,
-      ).hideHelp(),
-    )
     .option('--cmyk', 'convert device-cmyk() colors to CMYK in the output PDF')
     .addOption(new Option('--sandbox', `launch chrome with sandbox`).hideHelp())
     .option(
@@ -146,7 +114,6 @@ https://github.com/vibranthq/press-ready
       '--browser-url <URL>',
       'connect to a running Chromium via its DevTools HTTP URL for local PDF builds',
     )
-    .option('--image <image>', 'specify a docker image to render')
     .option(
       '--viewer <URL>',
       `specify a URL of displaying viewer instead of vivliostyle-cli's one

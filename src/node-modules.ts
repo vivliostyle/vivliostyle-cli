@@ -5,9 +5,7 @@
 export const nodeExternalModules = [
   '@napi-rs/canvas',
   '@puppeteer/browsers',
-  'command-exists',
   'mupdf',
-  'press-ready',
   'puppeteer-core',
 ] as const;
 
@@ -18,9 +16,7 @@ type CjsNamespace<M> = { default: M } & Pick<M, keyof M>;
 export type NodeExternalModules = {
   '@napi-rs/canvas': CjsNamespace<typeof import('@napi-rs/canvas')>;
   '@puppeteer/browsers': typeof import('@puppeteer/browsers');
-  'command-exists': CjsNamespace<typeof import('command-exists')>;
   mupdf: typeof import('mupdf');
-  'press-ready': CjsNamespace<typeof import('press-ready')>;
   'puppeteer-core': typeof import('puppeteer-core');
 };
 

@@ -58,17 +58,9 @@ vivliostyle build manuscript.md \
 - `--bleed 3mm`: Extend content 3mm beyond trim
 - `--crop-offset 10mm`: Space around crop marks
 
-### PDF/X-1a Format for Professional Printing
+### CMYK Colors for Professional Printing
 
-For print submissions requiring PDF/X-1a format, use the preflight option:
-
-```bash
-vivliostyle build manuscript.md --preflight press-ready -o print.pdf
-```
-
-**Prerequisites**: Docker must be installed on your system.
-
-Configuration file example:
+If your print provider requires CMYK colors, specify them with `device-cmyk()` in CSS and enable `pdfPostprocess.cmyk`:
 
 ```js
 export default defineConfig({
@@ -76,34 +68,12 @@ export default defineConfig({
   entry: ['manuscript.md'],
   output: 'book.pdf',
   pdfPostprocess: {
-    preflight: 'press-ready',
+    cmyk: true,
   },
 });
 ```
 
-#### Preflight Options
-
-Add processing options to press-ready:
-
-```bash
-# Convert to grayscale
-vivliostyle build manuscript.md \
-  --preflight press-ready \
-  --preflight-option gray-scale
-
-# Force outline fonts (embed fonts as outlines)
-vivliostyle build manuscript.md \
-  --preflight press-ready \
-  --preflight-option enforce-outline
-
-# Combine multiple options
-vivliostyle build manuscript.md \
-  --preflight press-ready \
-  --preflight-option gray-scale \
-  --preflight-option enforce-outline
-```
-
-**Note**: For local processing without Docker, use `--preflight press-ready-local`, though Docker is recommended for consistency.
+`pdfPostprocess.pdfx` can also label the output as PDF/X. See [Special Output Settings](https://github.com/vivliostyle/vivliostyle-cli/blob/main/docs/special-output-settings.md) for how to convert the remaining colors and images, and for the requirements of PDF/X.
 
 ### PDF Bookmarks (Table of Contents)
 
@@ -134,21 +104,10 @@ The generated PDF will include bookmarks based on your TOC structure.
 
 ### Using Docker for Consistent Builds
 
-For consistent results across different environments, use Docker render mode:
+For consistent results across different environments, run the Vivliostyle CLI container image in your project directory:
 
 ```bash
-vivliostyle build manuscript.md --render-mode docker -o output.pdf
-```
-
-Configuration file example:
-
-```js
-export default {
-  title: 'My Book',
-  entry: ['manuscript.md'],
-  output: 'book.pdf',
-  image: 'ghcr.io/vivliostyle/cli:latest',
-};
+docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:{{cliVersion}} build
 ```
 
 **Important considerations when using Docker:**
@@ -159,7 +118,9 @@ export default {
 - Use web fonts (Google Fonts, etc.)
 - Use fonts available in the Docker container
 
-2. **File access**: Only files in the workspace directory (where `vivliostyle.config.js` is located) are accessible. Ensure all images and resources are in this directory.
+2. **File access**: Only files in the mounted directory (the current directory in the example above) are accessible. Ensure all images and resources are in this directory.
+
+3. **Dependencies**: `vivliostyle.config.js` loads `@vivliostyle/cli` from `node_modules`. Packages installed on macOS or Windows do not work in the container, so install them in the container instead. See [Using the Dependencies of the Project](https://github.com/vivliostyle/vivliostyle-cli/blob/main/docs/using-container.md#using-the-dependencies-of-the-project).
 
 Example CSS for custom fonts:
 
@@ -454,7 +415,7 @@ Choose the format(s) that best serve your content and audience. Many publishers 
 
 **Key takeaways:**
 
-- Use `--preflight press-ready` for professional printing
+- Use `pdfPostprocess.cmyk` when professional printing requires CMYK colors
 - Test EPUBs with epubcheck and multiple readers
 - Deploy WebPubs to static hosting for easy web distribution
 - Generate multiple formats from a single source

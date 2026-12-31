@@ -38,20 +38,15 @@ export function mergeInlineConfig(
   const {
     theme,
     size,
-    pressReady,
     title,
     author,
     language,
     readingProgression,
     timeout,
-    image,
     viewer,
     viewerParam,
     browser,
     output,
-    renderMode,
-    preflight,
-    preflightOption,
     vite,
     viteConfigFile,
     host,
@@ -65,13 +60,11 @@ export function mergeInlineConfig(
       ...pruneObject({
         theme: theme === false ? undefined : theme,
         size,
-        pressReady,
         title,
         author,
         language,
         readingProgression,
         timeout,
-        image,
         viewer,
         viewerParam,
         browser,
@@ -79,10 +72,7 @@ export function mergeInlineConfig(
         viteConfigFile,
       }),
       output: (output?.length ? output : task.output)?.map((o) =>
-        Object.assign(
-          pruneObject(o),
-          pruneObject({ renderMode, preflight, preflightOption }),
-        ),
+        pruneObject(o),
       ),
       server: {
         ...pruneObject(task.server ?? {}),
@@ -91,11 +81,6 @@ export function mergeInlineConfig(
     })),
     inlineOptions: {
       ...pruneObject(inlineOptions),
-      ...pruneObject({
-        renderMode,
-        preflight,
-        preflightOption,
-      }),
       ...pruneObject(
         overrideInlineOptions satisfies HasOnlyInlineOptionsProperties<
           typeof overrideInlineOptions

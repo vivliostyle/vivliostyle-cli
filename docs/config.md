@@ -54,9 +54,6 @@ type VivliostyleConfigSchema =
   - `workspaceDir`: string  
     Directory where intermediate files (e.g., manuscript HTMLs, publication.json) are saved. (default: `.vivliostyle`)
 
-  - ~~`includeAssets`~~ _Deprecated_  
-    Use `copyAsset.includes` instead.
-
   - `copyAsset`: [CopyAssetConfig](#copyassetconfig)  
     Options for asset files to be copied when exporting output.
 
@@ -65,13 +62,8 @@ type VivliostyleConfigSchema =
     - Preset: `A5`, `A4`, `A3`, `B5`, `B4`, `JIS-B5`, `JIS-B4`, `letter`, `legal`, `ledger`
     - Custom (comma-separated): `182mm,257mm` or `8.5in,11in`
 
-  - ~~`pressReady`~~ _Deprecated_  
-    This option is deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-
   - `pdfPostprocess`: [PdfPostprocessConfig](#pdfpostprocessconfig)  
     PDF post-processing options.
-    When both pdfPostprocess and legacy options (pressReady, preflight, etc.) are specified,
-    pdfPostprocess takes precedence.
 
   - `language`: string  
     Language of the document.
@@ -83,9 +75,6 @@ type VivliostyleConfigSchema =
 
   - `toc`: [TocConfig](#tocconfig) | boolean | string  
     Options for Table of Contents (ToC) documents.
-
-  - ~~`tocTitle`~~ _Deprecated_  
-    Use `toc.title` instead
 
   - `cover`: [CoverConfig](#coverconfig) | string  
     Options for cover images and cover page documents.
@@ -104,12 +93,6 @@ type VivliostyleConfigSchema =
 
   - `css`: [CssConfig](#cssconfig)  
     Options for CSS processing.
-
-  - `image`: string  
-    Docker image used for rendering.
-
-  - ~~`http`~~ _Deprecated_  
-    This option is enabled by default, and the file protocol is no longer supported.
 
   - `viewer`: string  
     URL of a custom viewer to display content instead of the default Vivliostyle CLI viewer.
@@ -173,15 +156,12 @@ type BuildTask = {
     | OutputConfig
     | string;
   workspaceDir?: string;
-  includeAssets?: string[] | string;
   copyAsset?: CopyAssetConfig;
   size?: string;
-  pressReady?: boolean;
   pdfPostprocess?: PdfPostprocessConfig;
   language?: string;
   readingProgression?: "ltr" | "rtl";
   toc?: TocConfig | boolean | string;
-  tocTitle?: string;
   cover?: CoverConfig | string;
   timeout?: number;
   documentProcessor?: (
@@ -193,8 +173,6 @@ type BuildTask = {
   ) => import("@vivliostyle/vfm").Metadata;
   vfm?: VfmConfig;
   css?: CssConfig;
-  image?: string;
-  http?: boolean;
   viewer?: string;
   viewerParam?: string;
   browser?: string;
@@ -383,20 +361,8 @@ type ArticleEntryConfig = {
   - `format`: "pdf" | "epub" | "webpub"  
     Specifies the output format.
 
-  - ~~`renderMode`~~ _Deprecated_  
-    If set to `docker`, Vivliostyle will render the PDF using a Docker container. (default: `local`)
-    `renderMode: docker` is deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/823
-
-  - ~~`preflight`~~ _Deprecated_  
-    `press-ready` and `press-ready-local` are deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-
-  - ~~`preflightOption`~~ _Deprecated_  
-    This option is deprecated together with `preflight` and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-
   - `pdfPostprocess`: [PdfPostprocessConfig](#pdfpostprocessconfig)  
     PDF post-processing options.
-    When both pdfPostprocess and legacy options (pressReady, preflight, etc.) are specified,
-    pdfPostprocess takes precedence.
 
 #### Type definition
 
@@ -404,11 +370,6 @@ type ArticleEntryConfig = {
 type OutputConfig = {
   path: string;
   format?: "pdf" | "epub" | "webpub";
-  renderMode?: "local" | "docker";
-  preflight?:
-    | "press-ready"
-    | "press-ready-local";
-  preflightOption?: string[];
   pdfPostprocess?: PdfPostprocessConfig;
 };
 ```
@@ -416,21 +377,10 @@ type OutputConfig = {
 ### PdfPostprocessConfig
 
 PDF post-processing options.
-When both pdfPostprocess and legacy options (pressReady, preflight, etc.) are specified,
-pdfPostprocess takes precedence.
 
 #### Properties
 
 - `PdfPostprocessConfig`
-
-  - ~~`preflight`~~ _Deprecated_  
-    Apply the process to generate a print-ready PDF.
-    `press-ready` and `press-ready-local` are deprecated and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
-
-  - ~~`preflightOption`~~ _Deprecated_  
-    Options for the preflight process (e.g., `gray-scale`, `enforce-outline`).
-    Refer to the press-ready documentation for more information: [press-ready](https://github.com/vibranthq/press-ready)
-    This option is deprecated together with `preflight` and may be removed in a future major release. See https://github.com/vivliostyle/vivliostyle-cli/issues/949
 
   - `cmyk`: boolean | [CmykConfig](#cmykconfig)  
     Convert device-cmyk() colors to CMYK in the output PDF.
@@ -458,10 +408,6 @@ pdfPostprocess takes precedence.
 
 ```ts
 type PdfPostprocessConfig = {
-  preflight?:
-    | "press-ready"
-    | "press-ready-local";
-  preflightOption?: string[];
   cmyk?: boolean | CmykConfig;
   replaceImage?: (
     | ReplaceImageEntry
@@ -479,11 +425,6 @@ type PdfPostprocessConfig = {
 
 - `CmykConfig`
 
-  - ~~`overrideMap`~~ _Deprecated_  
-    Use fallback instead.
-    Each entry is a tuple of [rgb, {c, m, y, k}] that overrides the color mapping.
-    RGB can be an object {r, g, b} with integers (0-10000) or a hex color string (e.g. "#ff0000").
-
   - `fallback`: import("@vivliostyle/cli").CmykConvertFunction | [CmykConversion](#cmykconversion)  
     Conversion applied to RGB colors not covered by the regular mapping.
     Accepts a custom function or a color conversion created by a fallback factory.
@@ -495,11 +436,6 @@ type PdfPostprocessConfig = {
     Pre-register RGB to CMYK color mappings for use in SVG or other non-CSS contexts.
     Each entry is a tuple of [rgb, {c, m, y, k}].
     RGB can be an object {r, g, b} with integers (0-10000) or a hex color string (e.g. "#ff0000").
-
-  - ~~`warnUnmapped`~~ _Deprecated_  
-    Use `ifUnmappedColorsFound` instead.
-    `true` corresponds to `"warn"` and `false` to `"ignore"`.
-    When both are specified, `ifUnmappedColorsFound` takes precedence.
 
   - `ifUnmappedColorsFound`: "warn" | "error" | "ignore"  
     What to do when RGB colors not mapped to CMYK are encountered:
@@ -518,12 +454,10 @@ type PdfPostprocessConfig = {
 
 ```ts
 type CmykConfig = {
-  overrideMap?: "{tuple(Array)}"[];
   fallback?:
     | import("@vivliostyle/cli").CmykConvertFunction
     | CmykConversion;
   reserveMap?: "{tuple(Array)}"[];
-  warnUnmapped?: boolean;
   ifUnmappedColorsFound?:
     | "warn"
     | "error"
@@ -969,7 +903,7 @@ type CssConfig = {
   - `host`: boolean | string  
     IP address the server should listen on.
     Set to `true` to listen on all addresses.
-    (default: `true` if a PDF build with Docker render mode is required, otherwise `false`)
+    (default: `false`)
 
   - `port`: number  
     Port the server should listen on. (default: `13000`)

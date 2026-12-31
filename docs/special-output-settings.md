@@ -34,38 +34,29 @@ WebPub can be used to create publications that can be read on the web. You can a
 vivliostyle build webpub/publication.json -o pdfbook.pdf
 ```
 
-## Generating Print-Ready PDF (PDF/X-1a Format)
+## Generating Print-Ready PDF
 
-- [Example: preflight](https://github.com/vivliostyle/vivliostyle-cli/tree/main/examples/preflight)
+In the PDF that Vivliostyle CLI normally outputs, colors are recorded in RGB (combinations of red, green, and blue light), which is meant for screens. Commercial printing, on the other hand, generally expresses colors in CMYK (cyan, magenta, yellow, and black inks). A PDF submitted to a print provider may therefore have to meet different requirements from a PDF for reading on screen.
 
-> [!WARNING]
-> The `preflight: press-ready` and `preflight: press-ready-local` options (`--preflight press-ready`, `--preflight press-ready-local`, `--press-ready`) are deprecated and may be removed in a future major release. See [#949](https://github.com/vivliostyle/vivliostyle-cli/issues/949) for the background and to share your feedback.
+The settings you need depend on the PDF format that the print provider accepts. Check its submission guidelines first.
 
-To output in PDF/X-1a format suitable for print submission, specify the `--preflight press-ready` option in the `vivliostyle build` command, or specify `preflight: 'press-ready'` in the [configuration file](./using-config-file.md). To use this feature, you need to install [Docker](https://docs.docker.com/get-started/get-docker/) in advance.
+If it accepts RGB PDF files, no additional settings are required. You can submit the regular PDF as is, and the print provider converts it to CMYK.
 
-By specifying the `--preflight-option` option, you can add options to [press-ready](https://github.com/vibranthq/press-ready) that performs this processing.
+If it requires a CMYK PDF, follow [CMYK](#cmyk) to make the colors and images CMYK. If it requires PDF/X, make the colors, images, and other content meet the requirements of PDF/X, and then set up [Labeling the PDF as PDF/X](#labeling-the-pdf-as-pdfx).
 
-```
-# Output in grayscale
-vivliostyle build manuscript.md --preflight press-ready --preflight-option gray-scale
-# Force outline fonts and output
-vivliostyle build manuscript.md --preflight press-ready --preflight-option enforce-outline
-```
+PDF/X is an international standard that defines the requirements for PDF files used in printing. It has several variants, such as PDF/X-1a and PDF/X-4, which differ in the colors and effects they allow.
 
-You can also specify the `--preflight press-ready-local` option to execute the output to PDF/X-1a format in the local environment. However, it is generally recommended to execute it in the Docker environment.
+Enabling either feature does not by itself make the PDF suitable for submission. For CMYK, you need to specify the CMYK values of the colors you use and how to convert images. Labeling the PDF as PDF/X only writes the information that identifies the file as PDF/X, and does not convert the content. Before submission, check the PDF in the way your print provider specifies.
 
-## Generating with Docker
+### If You Used the `preflight` Option
 
-- [Example: render-on-docker](https://github.com/vivliostyle/vivliostyle-cli/tree/main/examples/render-on-docker)
+v11 and earlier had the `preflight`, `preflightOption`, and `pressReady` options (`--preflight`, `--preflight-option`, `--press-ready`), which converted the output PDF to PDF/X-1a with an external tool, [press-ready](https://github.com/vibranthq/press-ready). They were removed in v12, so remove them from your configuration file and commands.
 
-> [!WARNING]
-> The `renderMode: docker` option (`--render-mode docker`) is deprecated and may be removed in a future major release. See [#823](https://github.com/vivliostyle/vivliostyle-cli/issues/823) for the background and to share your feedback.
+If you need CMYK or PDF/X, migrate to the features above. Unlike the removed options, they do not convert the whole PDF automatically, so you need to review the settings for colors and images. See [#949](https://github.com/vivliostyle/vivliostyle-cli/issues/949) for the background.
 
-To specify Docker as the environment for PDF output, use the `--render-mode docker` option in the `vivliostyle build` command (the above option only executes post-processing on Docker, but this option executes all processing on Docker). This option ensures that all processing is executed on Docker, fixing the environment at the time of output and ensuring consistent results across different environments and OS.
+## Running in a Container
 
-When using Docker render mode, please note the following points:
-- Docker is isolated from the host environment, so you cannot use fonts installed on the host. The fonts available by default in the Docker container are limited. You usually need to place local font files and specify them in CSS, or use web fonts such as Google Fonts.
-- The files mounted on Docker are only the project workspace directory (usually the directory containing `vivliostyle.config.js`), and other files cannot be referenced from inside the Docker container. All files referenced in the document, such as images, must be included in the workspace directory.
+Building with the container image `ghcr.io/vivliostyle/cli` fixes the output environment, so that the result does not depend on the OS or the fonts of the host. See [Using the Container Image](./using-container.md) for how to use it and how to migrate from the removed `renderMode` and `image` options.
 
 ## Reuse a running Chromium for local PDF builds
 
@@ -118,7 +109,7 @@ export default defineConfig({
 });
 ```
 
-This feature applies the CMYK values specified in the manuscript and separately prepared images to the PDF in post-processing. It requires control over the intended colors and an understanding of how PDF drawing elements are represented; enabling it does not automatically produce colors suited to a printing condition. It does not integrate with [Generating Print-Ready PDF (PDF/X-1a Format)](#generating-print-ready-pdf-pdfx-1a-format).
+This feature applies the CMYK values specified in the manuscript and separately prepared images to the PDF in post-processing. It requires control over the intended colors and an understanding of how PDF drawing elements are represented; enabling it does not automatically produce colors suited to a printing condition.
 
 ### How color replacement works
 

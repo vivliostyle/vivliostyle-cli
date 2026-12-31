@@ -27,9 +27,6 @@ import { buildPDF } from '../src/output/pdf.js';
 const target = {
   format: 'pdf',
   path: '/tmp/output.pdf',
-  renderMode: 'local',
-  preflight: undefined,
-  preflightOption: [],
   cmyk: false,
   replaceImage: [],
 } satisfies PdfOutput;
@@ -40,7 +37,6 @@ const config = {
   workspaceDir: '/tmp',
   timeout: 10_000,
   viewer: undefined,
-  image: undefined,
 } as unknown as ResolvedTaskConfig;
 
 function setupPdfBuild({

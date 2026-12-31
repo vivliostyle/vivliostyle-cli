@@ -22,12 +22,6 @@ export const CMYK_RESERVE_MAP_FILENAME = 'cmyk-reserve-map.json';
 export const EMPTY_DATA_URI = 'data:,';
 export const VIEWER_ROOT_PATH = '/__vivliostyle-viewer';
 
-export const CONTAINER_URL = 'ghcr.io/vivliostyle/cli';
-export const CONTAINER_ROOT_DIR = '/data';
-// Special hostname to access host machine from container
-// https://docs.docker.com/desktop/features/networking/#use-cases-and-workarounds
-export const CONTAINER_LOCAL_HOSTNAME = 'host.docker.internal';
-
 // Don't write by hand! Instead, run `npm run generate:browser-versions` to update.
 // START DEFAULT_BROWSER_VERSIONS
 // prettier-ignore
@@ -131,7 +125,6 @@ export default defineConfig({
   {{#if browser}}
   browser: "{{browser.type}}{{#if browser.tag}}@{{browser.tag}}{{/if}}",
   {{/if}}
-  image: "${CONTAINER_URL}:{{cliVersion}}",
   entry: ["manuscript.md"],
 });
 `;

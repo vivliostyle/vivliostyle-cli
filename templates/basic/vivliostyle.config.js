@@ -13,7 +13,6 @@ export default defineConfig({
   {{#if browser}}
   browser: "{{browser.type}}{{#if browser.tag}}@{{browser.tag}}{{/if}}",
   {{/if}}
-  image: "ghcr.io/vivliostyle/cli:{{cliVersion}}",
   theme: ["styles/main.css", "styles/custom.css"],
   entry: [
     {
