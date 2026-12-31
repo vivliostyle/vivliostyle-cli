@@ -1,0 +1,18 @@
+{
+  "title": "EPUBCheck fixture",
+  "author": "Vivliostyle",
+  "language": "en",
+  "entry": [
+    "-hyphen.md",
+    "日本語.md",
+    "with space%.md"
+  ],
+  "theme": "./my theme%.css",
+  "toc": {
+    "htmlPath": "generated files%/目次.html"
+  },
+  "cover": {
+    "src": "表紙 image%.png",
+    "htmlPath": "generated files%/表紙.html"
+  }
+}
