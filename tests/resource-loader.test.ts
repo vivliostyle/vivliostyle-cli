@@ -15,18 +15,20 @@ function stubFetch(
   contentType?: string,
   url?: string,
 ) {
-  const fetch = vi.fn<(url: string) => Promise<Response>>(() => {
-    const response = new Response(body);
-    if (contentType) {
-      response.headers.set('content-type', contentType);
-    } else {
-      response.headers.delete('content-type');
-    }
-    if (url) {
-      Object.defineProperty(response, 'url', { value: url });
-    }
-    return Promise.resolve(response);
-  });
+  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+    () => {
+      const response = new Response(body);
+      if (contentType) {
+        response.headers.set('content-type', contentType);
+      } else {
+        response.headers.delete('content-type');
+      }
+      if (url) {
+        Object.defineProperty(response, 'url', { value: url });
+      }
+      return Promise.resolve(response);
+    },
+  );
   vi.stubGlobal('fetch', fetch);
   return fetch;
 }
@@ -102,6 +104,24 @@ it('resolves subresources against the redirected URL and fetches them once', asy
     'https://example.com/dir/a.png',
     'https://example.com/b.png',
   ]);
+});
+
+it('negotiates HTML only for documents', async () => {
+  const fetch = stubFetch('<img src="a.png">', 'text/html');
+  const loader = new ResourceLoader();
+  const document = await loader.loadDocument('https://example.com/');
+  await loader.fetchSubresources(document, () => true);
+  const [documentHeaders, imageHeaders] = fetch.mock.calls.map(
+    ([, init]) => new Headers(init?.headers),
+  );
+  expect(documentHeaders.get('accept')).toMatch(/^text\/html,/v);
+  expect(imageHeaders.get('accept')).toBe('*/*');
+  for (const headers of [documentHeaders, imageHeaders]) {
+    expect(headers.get('accept-language')).toBe('en');
+    expect(headers.get('user-agent')).toMatch(
+      /^Mozilla\/5\.0 .* vivliostyle-cli\//v,
+    );
+  }
 });
 
 it('collects subresources of nested frames', async () => {

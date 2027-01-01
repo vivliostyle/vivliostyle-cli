@@ -5,7 +5,12 @@ import upath from 'upath';
 import MIMEType from 'whatwg-mimetype';
 
 import { Logger } from '../logger.js';
-import { isValidUri, toError, writeFileIfChanged } from '../util.js';
+import {
+  cliVersion,
+  isValidUri,
+  toError,
+  writeFileIfChanged,
+} from '../util.js';
 import { collectCssImportSpecifiers } from './css.js';
 import {
   getAttribute,
@@ -24,6 +29,16 @@ export interface FetchedResource {
 }
 
 const DATA_URL_ORIGIN = 'http://localhost/';
+
+const DOCUMENT_ACCEPT =
+  'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
+
+// Some servers reject or vary their responses for the default headers of
+// fetch, which identify the client only as `node`
+const REQUEST_HEADERS = {
+  'User-Agent': `Mozilla/5.0 (${process.platform || 'unknown OS'}) AppleWebKit/537.36 (KHTML, like Gecko) vivliostyle-cli/${cliVersion}`,
+  'Accept-Language': 'en',
+};
 
 // Resources outside of this URL cannot be mapped to the output directory
 export function getRootUrl(entryUrl: string): string {
@@ -136,6 +151,7 @@ function getFetchErrorReason(error: unknown): string {
 async function requestResource(
   url: string,
   referrer: string | undefined,
+  accept: string,
 ): Promise<FetchedResource> {
   Logger.debug(`Fetching resource: ${url}`);
   if (url.startsWith('file:')) {
@@ -147,9 +163,10 @@ async function requestResource(
       { cause: error },
     );
   };
-  const response = await fetch(url, referrer ? { referrer } : {}).catch(
-    rethrow,
-  );
+  const response = await fetch(url, {
+    headers: { ...REQUEST_HEADERS, Accept: accept },
+    ...(referrer && { referrer }),
+  }).catch(rethrow);
   if (!response.ok) {
     throw new Error(
       `Resource was not loaded. Status: ${response.status} (${url})`,
@@ -194,7 +211,11 @@ export class ResourceLoader {
     return key.href;
   }
 
-  fetch(url: string, referrer?: string): Promise<FetchedResource> {
+  fetch(
+    url: string,
+    referrer?: string,
+    accept = '*/*',
+  ): Promise<FetchedResource> {
     const key = ResourceLoader.#toKey(url);
     const cached = this.#resources.get(key);
     if (cached) {
@@ -203,6 +224,7 @@ export class ResourceLoader {
     const resource = requestResource(
       key,
       referrer && /^https?:/v.test(referrer) ? referrer : undefined,
+      accept,
     );
     // Failures are reported when the resources are saved
     resource.catch(() => {});
@@ -227,7 +249,10 @@ export class ResourceLoader {
       return parseHtml(body.toString('utf8'), dummyUrl);
     }
 
-    return parseDocument(await this.fetch(url.href), src);
+    return parseDocument(
+      await this.fetch(url.href, undefined, DOCUMENT_ACCEPT),
+      src,
+    );
   }
 
   async fetchSubresources(
