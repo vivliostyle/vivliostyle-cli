@@ -8,6 +8,7 @@ import { Logger } from '../logger.js';
 import {
   cliVersion,
   isValidUri,
+  removeUrlCredentials,
   toError,
   writeFileIfChanged,
 } from '../util.js';
@@ -162,29 +163,27 @@ async function requestResource(
     return { url, body: await fs.promises.readFile(fileURLToPath(url)) };
   }
   // fetch rejects URLs that include credentials
-  const requestUrl = new URL(url);
-  const { username, password } = requestUrl;
-  requestUrl.username = '';
-  requestUrl.password = '';
-  Logger.debug(`Fetching resource: ${requestUrl.href}`);
+  const requestUrl = removeUrlCredentials(url);
+  Logger.debug(`Fetching resource: ${requestUrl}`);
   const rethrow = (error: unknown): never => {
     throw new Error(
-      `Resource was not loaded. ${getFetchErrorReason(error)} (${requestUrl.href})`,
+      `Resource was not loaded. ${getFetchErrorReason(error)} (${requestUrl})`,
       { cause: error },
     );
   };
-  const response = await fetch(requestUrl.href, {
+  const response = await fetch(requestUrl, {
     headers: { ...REQUEST_HEADERS, Accept: accept },
     ...(referrer && { referrer }),
   }).catch(rethrow);
   if (!response.ok) {
     throw new Error(
-      `Resource was not loaded. Status: ${response.status} (${requestUrl.href})`,
+      `Resource was not loaded. Status: ${response.status} (${requestUrl})`,
     );
   }
-  const responseUrl = new URL(response.url || requestUrl.href);
+  const responseUrl = new URL(response.url || requestUrl);
   // Relative URLs must keep matching the root URL, which has the credentials
-  if (responseUrl.origin === requestUrl.origin) {
+  const { origin, username, password } = new URL(url);
+  if (responseUrl.origin === origin) {
     responseUrl.username = username;
     responseUrl.password = password;
   }
@@ -214,7 +213,7 @@ function parseDocument(resource: FetchedResource, src: string): HtmlDocument {
     return parseXhtml(text, resource.url);
   }
   throw new Error(
-    `The content is not an HTML document: ${src} (${mimeType.essence})`,
+    `The content is not an HTML document: ${removeUrlCredentials(resource.url)} (${mimeType.essence})`,
   );
 }
 

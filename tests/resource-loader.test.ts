@@ -143,6 +143,18 @@ it('removes credentials only from requests', async () => {
   ]);
 });
 
+it.each([
+  ['malformed XHTML', '<p>&nbsp;</p>', 'application/xhtml+xml'],
+  ['other formats', '%PDF', 'application/pdf'],
+])('hides credentials in errors: %s', async (_, body, contentType) => {
+  stubFetch(body, contentType);
+  const error: unknown = await new ResourceLoader()
+    .loadDocument('https://user:pass@example.com/a')
+    .catch((e: unknown) => e);
+  expect(String(error)).toContain('https://example.com/a');
+  expect(String(error)).not.toContain('pass');
+});
+
 it('collects subresources of nested frames', async () => {
   const pages: Record<string, [body: string, contentType: string]> = {
     'https://example.com/': ['<iframe src="a/"></iframe>', 'text/html'],

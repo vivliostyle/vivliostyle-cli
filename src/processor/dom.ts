@@ -10,6 +10,7 @@ import { SaxesParser } from 'saxes';
 import serializeToXml from 'w3c-xmlserializer';
 
 import { XML_DECLARATION } from '../constants.js';
+import { removeUrlCredentials } from '../util.js';
 
 export type HtmlElement = DefaultTreeAdapterTypes.Element & {
   // Only elements parsed from XML have a namespace prefix
@@ -78,7 +79,7 @@ export function parseXhtml(xml: string, url = 'about:blank'): HtmlDocument {
     xmlns: true,
     defaultXMLVersion: '1.0',
     forceXMLVersion: true,
-    fileName: url,
+    fileName: removeUrlCredentials(url),
   });
   parser.on('error', (error) => {
     throw error;

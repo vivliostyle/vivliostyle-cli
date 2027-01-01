@@ -22,6 +22,7 @@ import {
   executeWithCleanupOnInterrupt,
   pathContains,
   pathEquals,
+  removeUrlCredentials,
   toError,
   writeFileIfChanged,
 } from '../util.js';
@@ -269,13 +270,15 @@ export async function transformManuscript(
     } catch (error) {
       const thrownError = toError(error);
       throw new DetailError(
-        `Failed to fetch the content from ${resourceUrl}`,
+        `Failed to fetch the content from ${removeUrlCredentials(resourceUrl)}`,
         thrownError.stack ?? thrownError.message,
       );
     }
     const { contentType } = await resourceLoader.fetch(resourceUrl);
     if (!contentType || new MIMEType(contentType).essence !== 'text/html') {
-      throw new Error(`The content is not an HTML document: ${resourceUrl}`);
+      throw new Error(
+        `The content is not an HTML document: ${removeUrlCredentials(resourceUrl)}`,
+      );
     }
     const resourceRootUrl = getRootUrl(resourceUrl);
     await resourceLoader.fetchSubresources(content, (url) =>
