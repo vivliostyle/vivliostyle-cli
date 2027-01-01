@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import { setTimeout } from 'node:timers/promises';
 
 import type {
   BrowserPlatform,
@@ -407,29 +406,6 @@ function checkBrowserAvailability(path: string): boolean {
   return fs.existsSync(path);
 }
 
-async function moveInstalledBrowser(
-  installedDir: string,
-  destination: string,
-  executablePath: string,
-) {
-  for (let retries = process.platform === 'win32' ? 10 : 0; ; retries--) {
-    try {
-      await fs.promises.rename(installedDir, destination);
-      return;
-    } catch (error) {
-      // Another process may have installed the same build in the meantime.
-      if (checkBrowserAvailability(executablePath)) {
-        return;
-      }
-      if (retries === 0) {
-        throw error;
-      }
-      // Antivirus software on Windows can briefly lock newly extracted files.
-      await setTimeout(500);
-    }
-  }
-}
-
 async function downloadBrowser(
   { type, tag }: ResolvedTaskConfig['browser'],
   executablePath: string,
@@ -475,11 +451,14 @@ async function downloadBrowser(
         upath.join(stagingDir, 'incomplete'),
       );
     }
-    await moveInstalledBrowser(
-      installedBrowser.path,
-      destination,
-      executablePath,
-    );
+    try {
+      await fs.promises.rename(installedBrowser.path, destination);
+    } catch (error) {
+      // Another process may have installed the same build in the meantime.
+      if (!checkBrowserAvailability(executablePath)) {
+        throw error;
+      }
+    }
   } finally {
     await fs.promises
       .rm(stagingDir, { recursive: true, force: true })
