@@ -1,3 +1,4 @@
+import type { Nodes } from 'hast';
 import { fromParse5 } from 'hast-util-from-parse5';
 import { sanitize, type Schema } from 'hast-util-sanitize';
 import { toHtml } from 'hast-util-to-html';
@@ -82,12 +83,9 @@ const schema: Schema = {
   clobber: [],
   ancestors: { desc: ['svg'], title: ['svg'] },
   required: {},
-  protocols: {
-    cite: ['http', 'https'],
-    href: ['http', 'https', 'mailto', 'tel', 'data'],
-    src: ['http', 'https', 'data'],
-    xLinkHref: ['http', 'https', 'data'],
-  },
+  // hast-util-sanitize takes relative URLs such as `図1:a.png` as having a
+  // scheme, so normalizeUrl checks the schemes instead
+  protocols: {},
   // Elements removed together with their contents
   strip: words(`
     annotation-xml audio desc foreignObject iframe noembed noframes noscript
@@ -95,20 +93,54 @@ const schema: Schema = {
   `),
 };
 
+const allowedSchemes = new Set(
+  words(`
+    http https ftp ftps mailto tel callto sms cid xmpp matrix data
+  `),
+);
+
+// Returns undefined when the scheme is not allowed
+function normalizeUrl(value: string): string | undefined {
+  // URL parsers ignore these characters, which can hide a scheme
+  const url = value
+    .replaceAll(/[\t\n\r]/gv, '')
+    .replaceAll(/^[^!-\u{10FFFF}]+|[^!-\u{10FFFF}]+$/gv, '');
+  const scheme = /^[a-z][a-z\d+.\-]*(?=:)/iv.exec(url)?.[0];
+  if (scheme === undefined) {
+    return url;
+  }
+  const normalized = scheme.toLowerCase();
+  return allowedSchemes.has(normalized)
+    ? normalized + url.slice(scheme.length)
+    : undefined;
+}
+
+// Properties are checked instead of attributes because several attribute names,
+// such as `xlink:href` and `xlinkhref`, become the same property
+function normalizeUrls(node: Nodes): void {
+  if (node.type === 'element') {
+    for (const name of ['cite', 'href', 'src', 'xLinkHref']) {
+      const value = node.properties[name];
+      if (value !== undefined && value !== null) {
+        node.properties[name] = normalizeUrl(String(value));
+      }
+    }
+  }
+  if ('children' in node) {
+    for (const child of node.children) {
+      normalizeUrls(child);
+    }
+  }
+}
+
 export function sanitizeHtml(html: string): string {
   const fragment = parseFragment(html);
   for (const element of walkElements(fragment)) {
     if (element.tagName === 'title' || element.tagName === 'desc') {
       setTextContent(element, getTextContent(element));
     }
-    for (const attr of element.attrs) {
-      // hast-util-sanitize compares URL schemes case-sensitively
-      if (/^(?:cite|href|src)$/v.test(attr.name)) {
-        attr.value = attr.value.replace(/^[a-z][a-z\d+.\-]*:/iv, (scheme) =>
-          scheme.toLowerCase(),
-        );
-      }
-    }
   }
-  return toHtml(sanitize(fromParse5(fragment), schema));
+  const tree = fromParse5(fragment);
+  normalizeUrls(tree);
+  return toHtml(sanitize(tree, schema));
 }
