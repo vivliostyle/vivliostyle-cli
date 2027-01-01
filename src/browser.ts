@@ -406,12 +406,17 @@ function checkBrowserAvailability(path: string): boolean {
   return fs.existsSync(path);
 }
 
-async function downloadBrowser(
-  { type, tag }: ResolvedTaskConfig['browser'],
-  executablePath: string,
-): Promise<void> {
+async function downloadBrowser({
+  type,
+  tag,
+}: ResolvedTaskConfig['browser']): Promise<string> {
   const browsers = await importNodeModule('@puppeteer/browsers');
   const buildId = await resolveBuildId({ type, tag, browsers });
+  const executablePath = browsers.computeExecutablePath({
+    cacheDir: getPuppeteerCacheDir(),
+    browser: browserEnumMap[type],
+    buildId,
+  });
 
   if (isInContainer()) {
     const defaultBrowserVersion = getDefaultBrowserTag('chrome');
@@ -427,6 +432,13 @@ async function downloadBrowser(
   const stagingDir = await fs.promises.mkdtemp(
     upath.join(browsersDir, '.installing-'),
   );
+  const unregisterCleanup = registerCleanupHandler(
+    'Removing the browser staging directory',
+    () => {
+      // A child process may still be extracting files, so retry the removal.
+      fs.rmSync(stagingDir, { recursive: true, force: true, maxRetries: 3 });
+    },
+  );
   try {
     using _ = Logger.suspendLogging(
       'Rendering browser is not installed yet. Downloading now.',
@@ -441,15 +453,21 @@ async function downloadBrowser(
       browsersDir,
       upath.basename(installedBrowser.path),
     );
+    const hasIncompleteBrowser = () =>
+      fs.existsSync(destination) && !checkBrowserAvailability(executablePath);
     // Versions that extracted in place may have left an incomplete browser.
-    if (
-      fs.existsSync(destination) &&
-      !checkBrowserAvailability(executablePath)
-    ) {
-      await fs.promises.rename(
-        destination,
-        upath.join(stagingDir, 'incomplete'),
-      );
+    if (hasIncompleteBrowser()) {
+      try {
+        await fs.promises.rename(
+          destination,
+          upath.join(stagingDir, 'incomplete'),
+        );
+      } catch (error) {
+        // Another process may have replaced it in the meantime.
+        if (hasIncompleteBrowser()) {
+          throw error;
+        }
+      }
     }
     try {
       await fs.promises.rename(installedBrowser.path, destination);
@@ -465,7 +483,9 @@ async function downloadBrowser(
       .catch((error: unknown) => {
         Logger.debug(`Failed to remove ${stagingDir}: ${toError(error)}`);
       });
+    unregisterCleanup();
   }
+  return executablePath;
 }
 
 async function resolveExecutableBrowser(
@@ -493,7 +513,7 @@ async function resolveExecutableBrowser(
     if (!checkBrowserAvailability(executableBrowser)) {
       // The browser isn't downloaded first time starting CLI so try to download it
       await cleanupOutdatedBrowsers();
-      await downloadBrowser(browserConfig, executableBrowser);
+      executableBrowser = await downloadBrowser(browserConfig);
     }
   }
   return executableBrowser;

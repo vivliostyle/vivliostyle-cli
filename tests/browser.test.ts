@@ -669,6 +669,7 @@ describe('browser cache cleanup', () => {
       return Promise.resolve({ path: installedDir });
     });
     mockedLaunch.mockRejectedValue(new Error('Browser launch stopped'));
+    mockedRegisterCleanupHandler.mockReset().mockReturnValue(() => {});
   });
 
   afterEach(() => {
@@ -751,6 +752,87 @@ describe('browser cache cleanup', () => {
     }
     expect(mockedInstall).toHaveBeenCalledTimes(2);
     expect(fs.readdirSync(chromeDir)).toEqual([`linux-${buildId}`]);
+  });
+
+  it('allows concurrent installations to replace the same incomplete browser', async () => {
+    addBrowser(`linux-${buildId}`, 0);
+    const install = mockedInstall.getMockImplementation()!;
+    const secondInstall = Promise.withResolvers<{ path: string }>();
+    mockedInstall
+      .mockImplementationOnce(async (options) => {
+        const installed = await install(options);
+        await secondInstall.promise;
+        return installed;
+      })
+      .mockImplementationOnce((options) => {
+        secondInstall.resolve(install(options));
+        return secondInstall.promise;
+      });
+
+    const results = await Promise.allSettled([launch(), launch()]);
+
+    for (const result of results) {
+      expect(result).toMatchObject({
+        reason: { message: 'Browser launch stopped' },
+      });
+    }
+    expect(fs.readdirSync(chromeDir)).toEqual([`linux-${buildId}`]);
+    expect(fs.readdirSync(path.join(chromeDir, `linux-${buildId}`))).toEqual([
+      'chrome-linux64',
+    ]);
+  });
+
+  it('removes the staging directory when the process is terminated', async () => {
+    const unregister = vi.fn<() => void>();
+    mockedRegisterCleanupHandler.mockReturnValueOnce(unregister);
+    const install = mockedInstall.getMockImplementation()!;
+    mockedInstall.mockImplementation(async (options) => {
+      await install(options);
+      await mockedRegisterCleanupHandler.mock.calls[0][1]();
+      expect(fs.readdirSync(chromeDir)).toEqual([]);
+      throw new Error('Installation terminated');
+    });
+
+    await expect(launch()).rejects.toThrow('Installation terminated');
+
+    expect(unregister).toHaveBeenCalledOnce();
+  });
+
+  it('launches the installed build when the tag resolves to a newer one', async () => {
+    const newBuildId = '151.0.0.0';
+    mockedResolveBuildId
+      .mockResolvedValueOnce(buildId)
+      .mockResolvedValueOnce(newBuildId);
+    mockedComputeExecutablePath.mockImplementation((options) =>
+      path.join(
+        chromeDir,
+        `linux-${options.buildId}`,
+        'chrome-linux64',
+        'chrome',
+      ),
+    );
+    mockedInstall.mockImplementation(({ cacheDir: installCacheDir }) => {
+      const installedDir = path.join(
+        installCacheDir,
+        'chrome',
+        `linux-${newBuildId}`,
+      );
+      addExecutable(installedDir);
+      return Promise.resolve({ path: installedDir });
+    });
+
+    await expect(launch()).rejects.toThrow('Browser launch stopped');
+
+    expect(mockedLaunch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        executablePath: path.join(
+          chromeDir,
+          `linux-${newBuildId}`,
+          'chrome-linux64',
+          'chrome',
+        ),
+      }),
+    );
   });
 });
 
