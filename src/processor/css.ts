@@ -952,7 +952,7 @@ function isPageSizeDeclaration(
  * @returns Whether any declaration is left in the container
  */
 function pickPageSizeDeclarations(
-  container: postcss.Container,
+  container: postcss.Root | postcss.Rule | postcss.AtRule,
   /** Properties to keep, or undefined outside of style rules and `@page` */
   properties?: Set<string>,
 ): boolean {
@@ -980,6 +980,8 @@ function pickPageSizeDeclarations(
       node.remove();
     }
   });
+  // Terminate the last statement, which may be an at-rule without a block
+  container.raws.semicolon = true;
   return !!container.nodes?.length;
 }
 
@@ -1033,6 +1035,23 @@ function wrapInImportConditions(
   return wrapped;
 }
 
+/**
+ * Replace `@import` rules with the contents of the stylesheets. An import
+ * without contents is also replaced, because it still declares its layer.
+ */
+async function inlineImports(
+  root: postcss.Root,
+  load: (specifier: string) => Promise<postcss.ChildNode[]>,
+): Promise<void> {
+  for (const { atRule, specifier, conditions } of collectImportRules(root)) {
+    if (atRule.parent === root) {
+      atRule.replaceWith(
+        wrapInImportConditions(await load(specifier), conditions),
+      );
+    }
+  }
+}
+
 async function extractPageSizeFromFile({
   file,
   resolver,
@@ -1051,13 +1070,9 @@ async function extractPageSizeFromFile({
   });
   const root = postcss.parse(css);
   const ancestors = [...importers, file];
-  for (const { atRule, specifier, conditions } of collectImportRules(root)) {
-    if (
-      atRule.parent !== root ||
-      isValidUri(specifier) ||
-      specifier.startsWith('/')
-    ) {
-      continue;
+  await inlineImports(root, async (specifier) => {
+    if (isValidUri(specifier) || specifier.startsWith('/')) {
+      return [];
     }
     try {
       const imported = upath.normalize(
@@ -1065,7 +1080,7 @@ async function extractPageSizeFromFile({
           resolver.resolveBareImport(specifier, file).file,
       );
       if (!imported.endsWith('.css') || ancestors.includes(imported)) {
-        continue;
+        return [];
       }
       const { nodes } = await extractPageSizeFromFile({
         file: imported,
@@ -1073,12 +1088,13 @@ async function extractPageSizeFromFile({
         postcssConfig,
         importers: ancestors,
       });
-      atRule.replaceWith(wrapInImportConditions(nodes, conditions));
+      return nodes;
     } catch (error) {
       // The failure is reported by the scan of the theme dependencies
       Logger.debug('css > skipped importing %s %o', specifier, error);
+      return [];
     }
-  }
+  });
   pickPageSizeDeclarations(root);
   return root;
 }
@@ -1100,6 +1116,7 @@ async function extractPageSizeFromUrl(
       signal: AbortSignal.timeout(THEME_FETCH_TIMEOUT),
     });
     const root = postcss.parse(await response.text());
+    await inlineImports(root, () => Promise.resolve([]));
     pickPageSizeDeclarations(root);
     return root;
   } catch (error) {
@@ -1114,6 +1131,9 @@ async function extractPageSizeFromUrl(
  * Extract the declarations that determine the page size and the page
  * progression from themes, including the stylesheets they import. Stylesheets
  * imported from a URL are ignored.
+ *
+ * The result can be embedded in a `<style>` element, because PostCSS escapes
+ * `</style` in its output.
  */
 export async function extractThemePageSizeCss({
   themes,

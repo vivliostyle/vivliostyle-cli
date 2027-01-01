@@ -1350,6 +1350,40 @@ describe('extractThemePageSizeCss', () => {
     );
   });
 
+  it('terminates a layer statement left at the end of a block', async () => {
+    writeFiles({
+      'theme.css': `
+        @media print { @layer a; h1 { color: red; } }
+        @media print { @layer b { h1 { color: red; } } }
+        @layer c;
+        h1 { color: red; }`,
+    });
+    const css = await extract([fileTheme('theme.css')]);
+    expect(css.replaceAll(/\s+/gv, ' ')).toBe(
+      '@media print { @layer a; } @media print { @layer b; } @layer c;',
+    );
+  });
+
+  it('keeps the layers of imports without contents', async () => {
+    writeFiles({
+      'theme.css': `
+        @import 'https://example.com/a.css' layer(remote);
+        @import 'missing.css' layer(missing);
+        @import 'colors.css' layer(colors) screen;
+        @import 'colors.css';
+        @import 'colors.css' layer;
+        @layer theme { @page { size: A5; } }`,
+      'colors.css': 'h1 { color: red; }',
+    });
+    expect(minify(await extract([fileTheme('theme.css')]))).toBe(
+      minify(`
+        @layer remote;
+        @layer missing;
+        @media screen { @layer colors; }
+        @layer theme { @page { size: A5; } }`),
+    );
+  });
+
   it('inlines imported stylesheets with their conditions', async () => {
     writeFiles({
       'theme.css': `
@@ -1436,10 +1470,16 @@ describe('extractThemePageSizeCss', () => {
   });
 
   it('escapes the end tag of the style element', async () => {
-    writeFiles({ 'theme.css': ':root { --x: "</style><script>"; }' });
+    writeFiles({
+      'theme.css': `
+        :root { --x: "</style><script>"; --y: a/*</style>*/ "</STYLE >"; }
+        [title="</style>"] { font-size: 1em; }`,
+    });
     const css = await extract([fileTheme('theme.css')]);
     expect(css).toContain('--x:');
-    expect(css).not.toContain('</style');
+    expect(css).toContain('--y:');
+    expect(css).toContain('[title=');
+    expect(css).not.toMatch(/<\/style/iv);
   });
 
   it('skips a broken stylesheet', async () => {
@@ -1465,9 +1505,9 @@ describe('extractThemePageSizeCss', () => {
     const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
 
     fetch.mockResolvedValueOnce(
-      new Response("@import 'a.css'; @page { size: A5; margin: 0; }"),
+      new Response("@import 'a.css' layer(a); @page { size: A5; margin: 0; }"),
     );
-    expect(minify(await extract([theme]))).toBe('@page{size: A5}');
+    expect(minify(await extract([theme]))).toBe('@layer a;@page{size: A5}');
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0][0]).toBe(theme.location);
     expect(warn).not.toHaveBeenCalled();
