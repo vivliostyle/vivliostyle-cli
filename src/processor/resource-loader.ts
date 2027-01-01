@@ -48,6 +48,11 @@ export function getRootUrl(entryUrl: string): string {
   return new URL(/^https?:/iv.test(entryUrl) ? '/' : '.', entryUrl).href;
 }
 
+// File names can also start with dots, such as `...draft.html`
+export function isParentPath(relPath: string): boolean {
+  return /^\.\.(?:\/|$)/v.test(relPath);
+}
+
 // Backslashes encoded in a URL become path separators once decoded, so a URL
 // under the root can still point outside of the output directory
 export function resolveOutputPath(
@@ -56,8 +61,7 @@ export function resolveOutputPath(
 ): string {
   const outputPath = upath.join(outputDir, localPath);
   const relPath = upath.relative(outputDir, outputPath);
-  // File names can also start with dots, such as `...draft.html`
-  if (relPath === '' || /^\.\.(?:\/|$)/v.test(relPath)) {
+  if (relPath === '' || isParentPath(relPath)) {
     throw new Error(
       `Refused to access a path outside of the output directory: ${localPath}`,
     );
@@ -153,27 +157,39 @@ async function requestResource(
   referrer: string | undefined,
   accept: string,
 ): Promise<FetchedResource> {
-  Logger.debug(`Fetching resource: ${url}`);
   if (url.startsWith('file:')) {
+    Logger.debug(`Fetching resource: ${url}`);
     return { url, body: await fs.promises.readFile(fileURLToPath(url)) };
   }
+  // fetch rejects URLs that include credentials
+  const requestUrl = new URL(url);
+  const { username, password } = requestUrl;
+  requestUrl.username = '';
+  requestUrl.password = '';
+  Logger.debug(`Fetching resource: ${requestUrl.href}`);
   const rethrow = (error: unknown): never => {
     throw new Error(
-      `Resource was not loaded. ${getFetchErrorReason(error)} (${url})`,
+      `Resource was not loaded. ${getFetchErrorReason(error)} (${requestUrl.href})`,
       { cause: error },
     );
   };
-  const response = await fetch(url, {
+  const response = await fetch(requestUrl.href, {
     headers: { ...REQUEST_HEADERS, Accept: accept },
     ...(referrer && { referrer }),
   }).catch(rethrow);
   if (!response.ok) {
     throw new Error(
-      `Resource was not loaded. Status: ${response.status} (${url})`,
+      `Resource was not loaded. Status: ${response.status} (${requestUrl.href})`,
     );
   }
+  const responseUrl = new URL(response.url || requestUrl.href);
+  // Relative URLs must keep matching the root URL, which has the credentials
+  if (responseUrl.origin === requestUrl.origin) {
+    responseUrl.username = username;
+    responseUrl.password = password;
+  }
   return {
-    url: response.url || url,
+    url: responseUrl.href,
     body: Buffer.from(await response.arrayBuffer().catch(rethrow)),
     contentType: response.headers.get('content-type') ?? undefined,
   };

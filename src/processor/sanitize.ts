@@ -3,6 +3,8 @@ import { sanitize, type Schema } from 'hast-util-sanitize';
 import { toHtml } from 'hast-util-to-html';
 import { parseFragment } from 'parse5';
 
+import { walkElements } from './dom.js';
+
 const words = (list: string) => list.trim().split(/\s+/v);
 
 const htmlTagNames = words(`
@@ -34,7 +36,7 @@ const svgTagNames = words(`
 // Names are those of hast properties, e.g. `className` for `class`
 const attributes = words(`
   alt cite className colSpan color data* dateTime dir height hidden
-  hrefLang id lang rel role rowSpan sizes span src srcSet style target
+  hrefLang id lang media rel role rowSpan sizes span src srcSet style target
   title translate type value width xmlLang ariaDescribedBy ariaDescription
   ariaDetails ariaHidden ariaLabel ariaLabelledBy ariaLevel
   ariaRoleDescription accent accentunder close columnalign columnspacing
@@ -71,7 +73,7 @@ const schema: Schema = {
   tagNames: [...htmlTagNames, ...mathTagNames, ...svgTagNames],
   attributes: {
     // Only images may refer to data URLs
-    '*': [...attributes, ['href', /^(?!data:)/v]],
+    '*': [...attributes, ['href', /^(?!data:)/v], ['xLinkHref', /^#/v]],
     image: ['href', 'xLinkHref'],
     feImage: ['href', 'xLinkHref'],
   },
@@ -93,5 +95,16 @@ const schema: Schema = {
 };
 
 export function sanitizeHtml(html: string): string {
-  return toHtml(sanitize(fromParse5(parseFragment(html)), schema));
+  const fragment = parseFragment(html);
+  // hast-util-sanitize compares URL schemes case-sensitively
+  for (const { attrs } of walkElements(fragment)) {
+    for (const attr of attrs) {
+      if (/^(?:cite|href|src)$/v.test(attr.name)) {
+        attr.value = attr.value.replace(/^[a-z][a-z\d+.\-]*:/iv, (scheme) =>
+          scheme.toLowerCase(),
+        );
+      }
+    }
+  }
+  return toHtml(sanitize(fromParse5(fragment), schema));
 }

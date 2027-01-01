@@ -43,6 +43,7 @@ import {
 import { fetchLinkedPublicationManifest } from '../processor/html.js';
 import {
   getRootUrl,
+  isParentPath,
   loadDocument,
   ResourceLoader,
   resolveOutputPath,
@@ -384,7 +385,7 @@ export async function retrieveWebbookEntry({
   const rootUrl = getRootUrl(webbookEntryUrl);
   const pathContains = (url: string) =>
     !webbookEntryUrl.startsWith('data:') &&
-    !upath.relative(rootUrl, url).startsWith('..');
+    !isParentPath(upath.relative(rootUrl, url));
   const retrieveResource = (url: string) => {
     if (pathContains(url)) {
       void resourceLoader.fetch(url, document.url);

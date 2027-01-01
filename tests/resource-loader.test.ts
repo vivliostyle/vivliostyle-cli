@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { getTitle } from '../src/processor/dom.js';
 import {
+  getRootUrl,
   ResourceLoader,
   resolveOutputPath,
 } from '../src/processor/resource-loader.js';
@@ -122,6 +123,24 @@ it('negotiates HTML only for documents', async () => {
       /^Mozilla\/5\.0 .* vivliostyle-cli\//v,
     );
   }
+});
+
+it('removes credentials only from requests', async () => {
+  const fetch = stubFetch(
+    '<img src="/a.png">',
+    'text/html',
+    'https://example.com/dir/',
+  );
+  const loader = new ResourceLoader();
+  const document = await loader.loadDocument('https://user:pass@example.com/');
+  expect(document.url).toBe('https://user:pass@example.com/dir/');
+  await loader.fetchSubresources(document, (url) =>
+    url.startsWith(getRootUrl('https://user:pass@example.com/')),
+  );
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    'https://example.com/',
+    'https://example.com/a.png',
+  ]);
 });
 
 it('collects subresources of nested frames', async () => {

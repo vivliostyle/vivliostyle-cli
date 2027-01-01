@@ -102,6 +102,9 @@ it.each([
 
 it('rejects malformed XHTML', () => {
   expect(() => parseXhtml('<html><p></html>')).toThrow('unexpected close tag');
+  expect(() => parseXhtml('<p>&nbsp;</p>', 'file:///a/b.xhtml')).toThrow(
+    /^file:\/\/\/a\/b\.xhtml:1:\d+: undefined entity/v,
+  );
 });
 
 it('sets the document title without touching SVG titles', () => {

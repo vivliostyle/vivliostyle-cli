@@ -323,6 +323,21 @@ it('retrieves subresources and reports missing ones', async () => {
   ).toEqual(expected);
 });
 
+it('retrieves resources whose names start with dots', async () => {
+  vol.fromJSON({
+    '/work/input/index.html':
+      '<link rel="stylesheet" href="..theme/a.css"><img src="...b.png">',
+    '/work/input/..theme/a.css': '',
+    '/work/input/...b.png': '',
+  });
+  await runCommand(['build', './input/index.html', '-o', 'output'], {
+    cwd: '/work',
+  });
+  expect(Object.keys(vol.toJSON('/work/output', {}, true))).toEqual(
+    expect.arrayContaining(['..theme/a.css', '...b.png']),
+  );
+});
+
 it('keeps an XHTML entry well-formed', async () => {
   vol.fromJSON({
     '/work/input/index.xhtml': `<?xml version="1.0" encoding="UTF-8"?>

@@ -13,6 +13,8 @@ it.each([
   '<math><mtable columnlines="solid"><mtr><mtd columnspan="2"><mo largeop="true">x</mo></mtd></mtr></mtable></math>',
   '<svg><filter id="a"><feGaussianBlur stdDeviation="2"></feGaussianBlur></filter><rect filter="url(#a)"></rect></svg>',
   '<svg><image href="data:image/png;base64,AA"></image><image xlink:href="a.png"></image></svg>',
+  '<svg><linearGradient id="a" xlink:href="#b"></linearGradient></svg>',
+  '<picture><source media="(min-width: 1px)" srcset="a.png"><img src="b.png"></picture>',
   'a &#x26; b &#x3C; c',
 ])('keeps %s', (html) => {
   expect(sanitizeHtml(html)).toBe(html);
@@ -22,6 +24,12 @@ it.each([
   ['<script>alert(1)</script>a', 'a'],
   ['<b onclick="alert(1)">a</b>', '<b>a</b>'],
   ['<a href="javascript:alert(1)">a</a>', '<a>a</a>'],
+  ['<a href="JavaScript:alert(1)">a</a>', '<a>a</a>'],
+  ['<a href="DATA:text/html,b">a</a>', '<a>a</a>'],
+  [
+    '<a href="HTTP://example.com/A">a</a><img src="HTTPS://example.com/A.png">',
+    '<a href="http://example.com/A">a</a><img src="https://example.com/A.png">',
+  ],
   ['<a href=" java\nscript:alert(1)">a</a>', '<a>a</a>'],
   ['<a href="data:text/html,b">a</a>', '<a>a</a>'],
   [

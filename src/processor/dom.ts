@@ -78,6 +78,7 @@ export function parseXhtml(xml: string, url = 'about:blank'): HtmlDocument {
     xmlns: true,
     defaultXMLVersion: '1.0',
     forceXMLVersion: true,
+    fileName: url,
   });
   parser.on('error', (error) => {
     throw error;
