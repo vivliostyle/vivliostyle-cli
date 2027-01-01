@@ -1,5 +1,38 @@
 # @vivliostyle/cli
 
+## 12.0.0
+
+### Major Changes
+
+- BREAKING CHANGE: Remove the deprecated config options. Leaving them in a config now causes an error. ([#1008](https://github.com/vivliostyle/vivliostyle-cli/pull/1008))
+
+  - `includeAssets`: use `copyAsset.includes` instead.
+  - `tocTitle`: use `toc.title` instead.
+  - `http`: delete it, because the HTTP server is always used.
+  - `warnUnmapped` of the `cmyk` option: use `ifUnmappedColorsFound` instead. `true` corresponds to `'warn'`, and `false` to `'ignore'`.
+  - `overrideMap` of the `cmyk` option: use `fallback` instead. Unlike `overrideMap`, it applies only to the colors not covered by `device-cmyk()` or `reserveMap`.
+
+- BREAKING CHANGE: Remove the options that depend on Docker or press-ready: `renderMode`, `preflight`, `preflightOption`, `pressReady`, and `image`, including the `--render-mode`, `--preflight`, `--preflight-option`, `--press-ready`, and `--image` flags. ([#1004](https://github.com/vivliostyle/vivliostyle-cli/pull/1004))
+
+  - If you were using `renderMode: 'docker'`, please run the container image directly, e.g. `docker run --rm -v "$(pwd):/data" ghcr.io/vivliostyle/cli:latest build`. See https://docs.vivliostyle.org/cli/using-container/ for the migration guide and https://github.com/vivliostyle/vivliostyle-cli/issues/823 for the background.
+  - If you were using `preflight` or `pressReady`, please consider `pdfPostprocess.cmyk` and `pdfPostprocess.pdfx`. They are not drop-in replacements; note that `pdfx` only labels the output and does not convert the content. See https://github.com/vivliostyle/vivliostyle-cli/issues/949 for the background.
+
+### Patch Changes
+
+- Fix images added to the cover page of the `basic` and `basic-ja` templates. The cover page is now output next to its manuscript, so relative paths such as `../assets/image.png` work in the same way as in the other manuscripts. ([#1014](https://github.com/vivliostyle/vivliostyle-cli/pull/1014))
+
+- Fix invalid manifest item IDs in EPUB output when a file name starts with a digit or a hyphen. ([#1005](https://github.com/vivliostyle/vivliostyle-cli/pull/1005))
+
+- Include responsive image candidates from HTML publications when exporting EPUB or web publications. ([#980](https://github.com/vivliostyle/vivliostyle-cli/pull/980))
+
+- Apply the page size and the page progression of the theme to generated cover pages. ([#1012](https://github.com/vivliostyle/vivliostyle-cli/pull/1012))
+
+- Fix browser installation failures caused by interrupted or concurrent installations. ([#1016](https://github.com/vivliostyle/vivliostyle-cli/pull/1016))
+
+- Fix WebGL content missing from PDF builds and GPU-less previews on Linux. ([#994](https://github.com/vivliostyle/vivliostyle-cli/pull/994))
+
+- Fix `build` and `preview` failing when an outdated browser cannot be removed from the browser cache. ([#993](https://github.com/vivliostyle/vivliostyle-cli/pull/993))
+
 ## 11.6.1
 
 ### Patch Changes
