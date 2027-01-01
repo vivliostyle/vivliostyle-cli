@@ -57,6 +57,8 @@ it.each([
   ['<x-foo>a</x-foo>', 'a'],
   ['a<!-- b -->', 'a'],
   ['<title>a</title>b', 'b'],
+  ['<svg><template><svg></svg></template></svg>a', '<svg></svg>a'],
+  ['<template><math><template>a</template></math></template>b', 'b'],
   [
     '<svg><title>a<b onclick="alert(1)">b</b></title></svg>',
     '<svg><title>ab</title></svg>',

@@ -4,7 +4,12 @@ import { sanitize, type Schema } from 'hast-util-sanitize';
 import { toHtml } from 'hast-util-to-html';
 import { parseFragment } from 'parse5';
 
-import { getTextContent, setTextContent, walkElements } from './dom.js';
+import {
+  getTextContent,
+  removeElement,
+  setTextContent,
+  walkElements,
+} from './dom.js';
 
 const words = (list: string) => list.trim().split(/\s+/v);
 
@@ -135,8 +140,13 @@ function normalizeUrls(node: Nodes): void {
 
 export function sanitizeHtml(html: string): string {
   const fragment = parseFragment(html);
-  for (const element of walkElements(fragment)) {
-    if (element.tagName === 'title' || element.tagName === 'desc') {
+  // Copied because elements are removed while visiting them
+  for (const element of Array.from(walkElements(fragment))) {
+    if (element.tagName === 'template') {
+      // hast-util-from-parse5 fails on the <template> of SVG and MathML,
+      // which has no content fragment
+      removeElement(element);
+    } else if (element.tagName === 'title' || element.tagName === 'desc') {
       setTextContent(element, getTextContent(element));
     }
   }
