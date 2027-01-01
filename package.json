@@ -44,7 +44,7 @@
     "@puppeteer/browsers": "3.2.2",
     "@vivliostyle/jsdom": "25.0.1-vivliostyle-cli.2",
     "@vivliostyle/vfm": "2.7.2",
-    "@vivliostyle/viewer": "2.47.2",
+    "@vivliostyle/viewer": "2.48.0",
     "ajv": "8.18.0",
     "ajv-formats": "3.0.1",
     "archiver": "7.0.1",
