@@ -1187,7 +1187,7 @@ export async function extractThemePageSizeCss({
     Logger.debug('css > skipped loading the PostCSS config %o', error);
   }
   const namespaces = new Set<string>();
-  const extracted: string[] = [];
+  const extracted: postcss.Root[] = [];
   for (const theme of themes) {
     const roots: (postcss.Root | undefined)[] = [];
     if (theme.type === 'uri') {
@@ -1213,17 +1213,24 @@ export async function extractThemePageSizeCss({
         }
       }
     }
-    for (const root of roots) {
-      if (root?.nodes.length) {
-        root.cleanRaws();
-        extracted.push(root.toString());
-      }
-    }
-  }
-  if (extracted.length > 0) {
-    extracted.unshift(
-      ...[...namespaces].map((params) => `@namespace ${params};`),
+    extracted.push(
+      ...roots.filter((root): root is postcss.Root => !!root?.nodes.length),
     );
   }
-  return extracted.join('\n');
+  if (extracted.length === 0) {
+    return '';
+  }
+  const prelude = postcss.root({
+    nodes: [...namespaces].map((params) =>
+      postcss.atRule({ name: 'namespace', params }),
+    ),
+    raws: { semicolon: true },
+  });
+  return [prelude, ...extracted]
+    .map((root) => {
+      root.cleanRaws();
+      return root.toString();
+    })
+    .join('\n')
+    .trim();
 }

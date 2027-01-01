@@ -1500,12 +1500,14 @@ describe('extractThemePageSizeCss', () => {
     writeFiles({
       'theme.css': `
         :root { --x: "</style><script>"; --y: a/*</style>*/ "</STYLE >"; }
-        [title="</style>"] { font-size: 1em; }`,
+        [title="</style>"] { font-size: 1em; }
+        @namespace x "</style><script>";`,
     });
     const css = await extract([fileTheme('theme.css')]);
     expect(css).toContain('--x:');
     expect(css).toContain('--y:');
     expect(css).toContain('[title=');
+    expect(css).toMatch(/^@namespace x "[^"]*";$/mv);
     expect(css).not.toMatch(/<\/style/iv);
   });
 
@@ -1538,6 +1540,11 @@ describe('extractThemePageSizeCss', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0][0]).toBe(theme.location);
     expect(warn).not.toHaveBeenCalled();
+
+    fetch.mockResolvedValueOnce(
+      new Response('@namespace x "</style><script>"; @page { size: A5; }'),
+    );
+    expect(await extract([theme])).not.toMatch(/<\/style/iv);
 
     fetch.mockResolvedValueOnce(new Response('', { status: 404 }));
     expect(await extract([theme])).toBe('');
