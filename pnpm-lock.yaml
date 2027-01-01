@@ -105,6 +105,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@types/node@26.0.0': 3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81
+
 importers:
 
   .:
@@ -270,7 +273,7 @@ importers:
         version: 4.2.1
       vite:
         specifier: 8.1.6
-        version: 8.1.6(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 8.1.6(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
       w3c-xmlserializer:
         specifier: 5.0.0
         version: 5.0.0
@@ -286,7 +289,7 @@ importers:
     devDependencies:
       '@changesets/cli':
         specifier: 2.31.0
-        version: 2.31.0(@types/node@26.0.0)
+        version: 2.31.0(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))
       '@jsonjoy.com/fs-print':
         specifier: 4.57.8
         version: 4.57.8(tslib@2.8.1)
@@ -325,7 +328,7 @@ importers:
         version: 3.0.1
       '@types/node':
         specifier: 26.0.0
-        version: 26.0.0
+        version: 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
       '@types/npm-package-arg':
         specifier: 6.1.4
         version: 6.1.4
@@ -424,7 +427,7 @@ importers:
         version: 9.2.2
       vitest:
         specifier: 4.1.11
-        version: 4.1.11(@types/node@26.0.0)(@vitest/coverage-v8@4.1.9)(vite@8.1.6(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))
+        version: 4.1.11(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(@vitest/coverage-v8@4.1.9)(vite@8.1.6(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))
 
   examples/asciidoc-processor:
     dependencies:
@@ -544,7 +547,7 @@ importers:
     dependencies:
       '@astrojs/mdx':
         specifier: ^7.0.0
-        version: 7.0.0(@astrojs/markdown-satteri@0.3.2)(astro@7.4.7(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))(supports-color@7.2.0)
+        version: 7.0.0(@astrojs/markdown-satteri@0.3.2)(astro@7.4.7(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))(supports-color@7.2.0)
       '@astrojs/sitemap':
         specifier: ^3.7.3
         version: 3.7.3
@@ -553,7 +556,7 @@ importers:
         version: link:../..
       astro:
         specifier: ^7.0.2
-        version: 7.4.7(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 7.4.7(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
     devDependencies:
       cross-env:
         specifier: ^7.0.3
@@ -582,7 +585,7 @@ importers:
         version: 5.0.2
       '@11ty/eleventy-plugin-vite':
         specifier: ^6.0.0
-        version: 6.0.0(@types/node@26.0.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 6.0.0(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0)
       '@vivliostyle/cli':
         specifier: workspace:*
         version: link:../..
@@ -8087,10 +8090,10 @@ snapshots:
     dependencies:
       prismjs: 1.30.0
 
-  '@11ty/eleventy-plugin-vite@6.0.0(@types/node@26.0.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0)':
+  '@11ty/eleventy-plugin-vite@6.0.0(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0)':
     dependencies:
       '@11ty/eleventy-utils': 2.0.5
-      vite: 6.4.1(@types/node@26.0.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0)
+      vite: 6.4.1(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0)
     transitivePeerDependencies:
       - '@types/node'
       - jiti
@@ -8292,13 +8295,13 @@ snapshots:
       github-slugger: 2.0.0
       satteri: 0.11.7
 
-  '@astrojs/mdx@7.0.0(@astrojs/markdown-satteri@0.3.2)(astro@7.4.7(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))(supports-color@7.2.0)':
+  '@astrojs/mdx@7.0.0(@astrojs/markdown-satteri@0.3.2)(astro@7.4.7(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))(supports-color@7.2.0)':
     dependencies:
       '@astrojs/internal-helpers': 0.10.0
       '@astrojs/markdown-remark': 7.2.0(supports-color@7.2.0)
       '@mdx-js/mdx': 3.1.1(supports-color@7.2.0)
       acorn: 8.16.0
-      astro: 7.4.7(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
+      astro: 7.4.7(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
       es-module-lexer: 2.1.0
       estree-util-visit: 2.0.0
       hast-util-to-html: 9.0.5
@@ -8504,7 +8507,7 @@ snapshots:
     dependencies:
       '@changesets/types': 6.1.0
 
-  '@changesets/cli@2.31.0(@types/node@26.0.0)':
+  '@changesets/cli@2.31.0(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))':
     dependencies:
       '@changesets/apply-release-plan': 7.1.1
       '@changesets/assemble-release-plan': 6.0.10
@@ -8520,7 +8523,7 @@ snapshots:
       '@changesets/should-skip-package': 0.1.2
       '@changesets/types': 6.1.0
       '@changesets/write': 0.4.0
-      '@inquirer/external-editor': 1.0.3(@types/node@26.0.0)
+      '@inquirer/external-editor': 1.0.3(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))
       '@manypkg/get-packages': 1.1.3
       ansi-colors: 4.1.3
       enquirer: 2.4.1
@@ -9093,12 +9096,12 @@ snapshots:
   '@img/sharp-win32-x64@0.35.5':
     optional: true
 
-  '@inquirer/external-editor@1.0.3(@types/node@26.0.0)':
+  '@inquirer/external-editor@1.0.3(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))':
     dependencies:
       chardet: 2.1.1
       iconv-lite: 0.7.1
     optionalDependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
 
   '@isaacs/cliui@8.0.2':
     dependencies:
@@ -10276,7 +10279,7 @@ snapshots:
 
   '@types/adm-zip@0.5.8':
     dependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
 
   '@types/archiver@7.0.0':
     dependencies:
@@ -10286,7 +10289,7 @@ snapshots:
 
   '@types/cacache@15.0.1':
     dependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
 
   '@types/chai@5.2.3':
     dependencies:
@@ -10295,7 +10298,7 @@ snapshots:
 
   '@types/connect@3.4.38':
     dependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
 
   '@types/cookiejar@2.1.5': {}
 
@@ -10307,13 +10310,13 @@ snapshots:
 
   '@types/docker-modem@3.0.6':
     dependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
       '@types/ssh2': 1.15.6
 
   '@types/dockerode@4.0.2':
     dependencies:
       '@types/docker-modem': 3.0.6
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
       '@types/ssh2': 1.15.6
 
   '@types/dompurify@3.2.0':
@@ -10333,7 +10336,7 @@ snapshots:
   '@types/fs-extra@11.0.4':
     dependencies:
       '@types/jsonfile': 6.1.1
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
 
   '@types/hast@2.3.10':
     dependencies:
@@ -10353,7 +10356,7 @@ snapshots:
 
   '@types/jsdom@27.0.0':
     dependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
       '@types/tough-cookie': 4.0.0
       parse5: 7.3.0
 
@@ -10363,7 +10366,7 @@ snapshots:
 
   '@types/jsonfile@6.1.1':
     dependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
 
   '@types/lodash@4.17.7': {}
 
@@ -10395,7 +10398,7 @@ snapshots:
 
   '@types/node-fetch@2.6.2':
     dependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
       form-data: 3.0.4
 
   '@types/node@12.20.55': {}
@@ -10408,7 +10411,7 @@ snapshots:
     dependencies:
       undici-types: 7.18.2
 
-  '@types/node@26.0.0':
+  '@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)':
     dependencies:
       undici-types: 8.3.0
 
@@ -10416,7 +10419,7 @@ snapshots:
 
   '@types/npm-registry-fetch@8.0.4':
     dependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
       '@types/node-fetch': 2.6.2
       '@types/npm-package-arg': 6.1.4
       '@types/npmlog': 4.1.4
@@ -10426,7 +10429,7 @@ snapshots:
     dependencies:
       '@npm/types': 1.0.2
       '@types/cacache': 15.0.1
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
       '@types/npmcli__package-json': 2.0.0
       '@types/pacote': 11.1.5
 
@@ -10436,7 +10439,7 @@ snapshots:
 
   '@types/pacote@11.1.5':
     dependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
       '@types/npm-registry-fetch': 8.0.4
       '@types/npmlog': 4.1.4
       '@types/ssri': 7.1.1
@@ -10447,11 +10450,11 @@ snapshots:
 
   '@types/readdir-glob@1.1.1':
     dependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
 
   '@types/sax@1.2.7':
     dependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
 
   '@types/semver@7.7.1': {}
 
@@ -10461,13 +10464,13 @@ snapshots:
 
   '@types/ssri@7.1.1':
     dependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
 
   '@types/superagent@8.1.9':
     dependencies:
       '@types/cookiejar': 2.1.5
       '@types/methods': 1.1.4
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
       form-data: 4.0.5
 
   '@types/supertest@7.2.0':
@@ -10545,7 +10548,7 @@ snapshots:
       obug: 2.1.3
       std-env: 4.1.0
       tinyrainbow: 3.1.0
-      vitest: 4.1.11(@types/node@26.0.0)(@vitest/coverage-v8@4.1.9)(vite@8.1.6(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))
+      vitest: 4.1.11(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(@vitest/coverage-v8@4.1.9)(vite@8.1.6(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))
 
   '@vitest/expect@4.1.11':
     dependencies:
@@ -10556,13 +10559,13 @@ snapshots:
       chai: 6.2.2
       tinyrainbow: 3.1.0
 
-  '@vitest/mocker@4.1.11(vite@8.1.6(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))':
+  '@vitest/mocker@4.1.11(vite@8.1.6(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))':
     dependencies:
       '@vitest/spy': 4.1.11
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 8.1.6(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
 
   '@vitest/pretty-format@4.1.11':
     dependencies:
@@ -10887,7 +10890,7 @@ snapshots:
 
   astring@1.9.0: {}
 
-  astro@7.4.7(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0):
+  astro@7.4.7(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0):
     dependencies:
       '@astrojs/compiler-rs': 0.5.3
       '@astrojs/internal-helpers': 0.13.1
@@ -10936,13 +10939,13 @@ snapshots:
       unifont: 1.0.3
       unstorage: 1.17.6
       verkit: 0.5.0
-      vite: 8.3.8(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
-      vitefu: 1.1.3(vite@8.3.8(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))
+      vite: 8.3.8(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
+      vitefu: 1.1.3(vite@8.3.8(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))
       xxhash-wasm: 1.1.0
       yargs-parser: 22.0.0
       zod: 4.6.7
     optionalDependencies:
-      sharp: 0.35.5(@types/node@26.0.0)
+      sharp: 0.35.5(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))
     transitivePeerDependencies:
       - '@azure/app-configuration'
       - '@azure/cosmos'
@@ -14106,7 +14109,7 @@ snapshots:
       '@protobufjs/path': 1.1.2
       '@protobufjs/pool': 1.1.0
       '@protobufjs/utf8': 1.1.2
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
       long: 5.3.2
 
   prr@1.0.1: {}
@@ -14718,7 +14721,7 @@ snapshots:
       '@img/sharp-win32-ia32': 0.33.5
       '@img/sharp-win32-x64': 0.33.5
 
-  sharp@0.35.5(@types/node@26.0.0):
+  sharp@0.35.5(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)):
     dependencies:
       '@img/colour': 1.1.0
       detect-libc: 2.1.2
@@ -14749,7 +14752,7 @@ snapshots:
       '@img/sharp-win32-arm64': 0.35.5
       '@img/sharp-win32-ia32': 0.35.5
       '@img/sharp-win32-x64': 0.35.5
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
     optional: true
 
   shebang-command@1.2.0:
@@ -15664,7 +15667,7 @@ snapshots:
       '@types/unist': 3.0.3
       vfile-message: 4.0.3
 
-  vite@6.4.1(@types/node@26.0.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0):
+  vite@6.4.1(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0):
     dependencies:
       esbuild: 0.25.3
       fdir: 6.4.4(picomatch@4.0.4)
@@ -15673,14 +15676,14 @@ snapshots:
       rollup: 4.40.0
       tinyglobby: 0.2.13
     optionalDependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
       fsevents: 2.3.3
       jiti: 2.7.0
       lightningcss: 1.32.0
       tsx: 4.22.4
       yaml: 2.9.0
 
-  vite@8.1.6(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0):
+  vite@8.1.6(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0):
     dependencies:
       lightningcss: 1.32.0
       picomatch: 4.0.7
@@ -15688,14 +15691,14 @@ snapshots:
       rolldown: 1.1.8
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
       esbuild: 0.28.1
       fsevents: 2.3.3
       jiti: 2.7.0
       tsx: 4.22.4
       yaml: 2.9.0
 
-  vite@8.3.8(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0):
+  vite@8.3.8(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -15703,21 +15706,21 @@ snapshots:
       rolldown: 1.2.19
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
       esbuild: 0.28.1
       fsevents: 2.3.3
       jiti: 2.7.0
       tsx: 4.22.4
       yaml: 2.9.0
 
-  vitefu@1.1.3(vite@8.3.8(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)):
+  vitefu@1.1.3(vite@8.3.8(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)):
     optionalDependencies:
-      vite: 8.3.8(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
+      vite: 8.3.8(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
 
-  vitest@4.1.11(@types/node@26.0.0)(@vitest/coverage-v8@4.1.9)(vite@8.1.6(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)):
+  vitest@4.1.11(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(@vitest/coverage-v8@4.1.9)(vite@8.1.6(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)):
     dependencies:
       '@vitest/expect': 4.1.11
-      '@vitest/mocker': 4.1.11(vite@8.1.6(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))
+      '@vitest/mocker': 4.1.11(vite@8.1.6(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))
       '@vitest/pretty-format': 4.1.11
       '@vitest/runner': 4.1.11
       '@vitest/snapshot': 4.1.11
@@ -15734,10 +15737,10 @@ snapshots:
       tinyexec: 1.0.2
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.0
-      vite: 8.1.6(@types/node@26.0.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81))(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
       why-is-node-running: 2.3.0
     optionalDependencies:
-      '@types/node': 26.0.0
+      '@types/node': 26.0.0(patch_hash=3e96ef13cdf27a497b295aa9f5644b842b68e07439bb4f6936b6fac692af4d81)
       '@vitest/coverage-v8': 4.1.9(vitest@4.1.11)
     transitivePeerDependencies:
       - msw

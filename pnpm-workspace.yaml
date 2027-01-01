@@ -27,3 +27,9 @@ minimumReleaseAgeExclude:
 # (`pnpm exec lint-staged`) try to purge and reinstall node_modules and abort
 # with no TTY when the modules dir drifts (e.g. right after pulling this bump).
 verifyDepsBeforeRun: false
+
+# @types/node references the esnext.disposable lib, which also declares
+# DisposableStack, AsyncDisposableStack, and SuppressedError (Node.js 24+).
+# Drop that reference so engines >=22.12.0 cannot typecheck those globals.
+patchedDependencies:
+  '@types/node@26.0.0': patches/@types__node@26.0.0.patch

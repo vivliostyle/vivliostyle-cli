@@ -1,0 +1,12 @@
+diff --git a/index.d.ts b/index.d.ts
+index 3986214a90a2c6d3497b54be488bfd5125b03318..8eed0b238234cf3bc383452322f8eae4d1f8787a 100644
+--- a/index.d.ts
++++ b/index.d.ts
+@@ -26,7 +26,6 @@
+ 
+ // Reference required TypeScript libraries:
+ /// <reference lib="es2020" />
+-/// <reference lib="esnext.disposable" />
+ /// <reference lib="esnext.float16" />
+ 
+ // Definitions for Node.js modules specific to TypeScript 5.7+:

@@ -3,7 +3,19 @@
   "compilerOptions": {
     "skipLibCheck": true,
     "module": "nodenext",
-    "lib": ["ESNext", "DOM"],
+    "lib": [
+      "ES2025",
+      "ESNext.Intl",
+      "ESNext.Collection",
+      "ESNext.Decorators",
+      "ESNext.Array",
+      "ESNext.Error",
+      "ESNext.SharedMemory",
+      "ESNext.TypedArrays",
+      "ESNext.Temporal",
+      "ESNext.Date",
+      "DOM"
+    ],
     "jsx": "react-jsx",
     "jsxImportSource": "hastscript",
     "declaration": true,
