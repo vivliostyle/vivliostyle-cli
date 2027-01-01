@@ -918,14 +918,15 @@ const PAGE_SIZE_PROPERTIES = new Set([
 
 /**
  * Properties that determine the page that a document uses and the page
- * progression. The font size and the line height of the root element are the
- * base of the relative units in the page size.
+ * progression. The font and the line height of the root element are the base of
+ * the relative units in the page size, such as `em`, `ch` and `rlh`.
  */
 const PAGE_SELECTION_PROPERTIES = new Set([
   'page',
   'writing-mode',
   'direction',
   'font',
+  'font-family',
   'font-size',
   'line-height',
 ]);

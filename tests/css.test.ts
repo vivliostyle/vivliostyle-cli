@@ -1289,6 +1289,7 @@ describe('extractThemePageSizeCss', () => {
           --size: 30em 45em;
           --icon: url(icon.png);
           color: red;
+          font-family: serif;
           font-size: 9pt;
           line-height: 1.5;
           -epub-writing-mode: vertical-rl;
@@ -1317,6 +1318,7 @@ describe('extractThemePageSizeCss', () => {
       minify(`
         :root {
           --size: 30em 45em;
+          font-family: serif;
           font-size: 9pt;
           line-height: 1.5;
           -epub-writing-mode: vertical-rl;
