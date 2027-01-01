@@ -641,6 +641,14 @@ describe('browser cache cleanup', () => {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'chrome'), '');
   };
+  const listBrowsersAfterCleanup = async () => {
+    await Promise.allSettled(
+      mockedRegisterCleanupHandler.mock.calls.map(async ([, handler]) => {
+        await handler();
+      }),
+    );
+    return fs.readdirSync(chromeDir).toSorted();
+  };
   const errorWithCode = (code: string) =>
     Object.assign(new Error(`${code}: mocked`), { code });
 
@@ -687,7 +695,7 @@ describe('browser cache cleanup', () => {
 
     await expect(launch()).rejects.toThrow('Browser launch stopped');
 
-    expect(fs.readdirSync(chromeDir).toSorted()).toEqual([
+    expect(await listBrowsersAfterCleanup()).toEqual([
       'linux-149.0.0.0',
       `linux-${buildId}`,
     ]);
@@ -717,7 +725,7 @@ describe('browser cache cleanup', () => {
 
     await expect(launch()).rejects.toThrow('Browser launch stopped');
 
-    expect(fs.readdirSync(chromeDir).toSorted()).toEqual([
+    expect(await listBrowsersAfterCleanup()).toEqual([
       expect.stringMatching(/^\.removing-/v),
       `linux-${buildId}`,
     ]);
@@ -732,7 +740,7 @@ describe('browser cache cleanup', () => {
 
     await expect(launch()).rejects.toThrow('Extraction failed');
 
-    expect(fs.readdirSync(chromeDir)).toEqual([]);
+    expect(await listBrowsersAfterCleanup()).toEqual([]);
   });
 
   it('allows concurrent installations of the same browser', async () => {
@@ -751,7 +759,7 @@ describe('browser cache cleanup', () => {
       });
     }
     expect(mockedInstall).toHaveBeenCalledTimes(2);
-    expect(fs.readdirSync(chromeDir)).toEqual([`linux-${buildId}`]);
+    expect(await listBrowsersAfterCleanup()).toEqual([`linux-${buildId}`]);
   });
 
   it('allows concurrent installations to replace the same incomplete browser', async () => {
@@ -776,63 +784,28 @@ describe('browser cache cleanup', () => {
         reason: { message: 'Browser launch stopped' },
       });
     }
-    expect(fs.readdirSync(chromeDir)).toEqual([`linux-${buildId}`]);
+    expect(await listBrowsersAfterCleanup()).toEqual([`linux-${buildId}`]);
     expect(fs.readdirSync(path.join(chromeDir, `linux-${buildId}`))).toEqual([
       'chrome-linux64',
     ]);
   });
 
   it('removes the staging directory when the process is terminated', async () => {
-    const unregister = vi.fn<() => void>();
-    mockedRegisterCleanupHandler.mockReturnValueOnce(unregister);
     const install = mockedInstall.getMockImplementation()!;
     mockedInstall.mockImplementation(async (options) => {
       await install(options);
-      await mockedRegisterCleanupHandler.mock.calls[0][1]();
-      expect(fs.readdirSync(chromeDir)).toEqual([]);
+      expect(await listBrowsersAfterCleanup()).toEqual([]);
       throw new Error('Installation terminated');
     });
 
     await expect(launch()).rejects.toThrow('Installation terminated');
-
-    expect(unregister).toHaveBeenCalledOnce();
   });
 
-  it('launches the installed build when the tag resolves to a newer one', async () => {
-    const newBuildId = '151.0.0.0';
-    mockedResolveBuildId
-      .mockResolvedValueOnce(buildId)
-      .mockResolvedValueOnce(newBuildId);
-    mockedComputeExecutablePath.mockImplementation((options) =>
-      path.join(
-        chromeDir,
-        `linux-${options.buildId}`,
-        'chrome-linux64',
-        'chrome',
-      ),
-    );
-    mockedInstall.mockImplementation(({ cacheDir: installCacheDir }) => {
-      const installedDir = path.join(
-        installCacheDir,
-        'chrome',
-        `linux-${newBuildId}`,
-      );
-      addExecutable(installedDir);
-      return Promise.resolve({ path: installedDir });
-    });
-
+  it('resolves the tag only once so that the installed build is launched', async () => {
     await expect(launch()).rejects.toThrow('Browser launch stopped');
 
-    expect(mockedLaunch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        executablePath: path.join(
-          chromeDir,
-          `linux-${newBuildId}`,
-          'chrome-linux64',
-          'chrome',
-        ),
-      }),
-    );
+    expect(mockedInstall).toHaveBeenCalledOnce();
+    expect(mockedResolveBuildId).toHaveBeenCalledOnce();
   });
 });
 

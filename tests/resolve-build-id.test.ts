@@ -2,7 +2,7 @@ import './mocks/fs.js';
 import { vol } from 'memfs';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import { getExecutableBrowserPath } from '../src/browser.js';
+import { resolveBrowserBuild } from '../src/browser.js';
 import { Logger } from '../src/logger.js';
 
 const browsersMock = vi.hoisted(() => ({
@@ -23,7 +23,7 @@ it('uses the resolved build id when registry resolution succeeds', async () => {
   const logWarn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
   browsersMock.resolveBuildId.mockResolvedValueOnce('resolved-build-id');
 
-  const path = await getExecutableBrowserPath({
+  const { buildId, executablePath } = await resolveBrowserBuild({
     type: 'chrome',
     tag: '128',
     executablePath: undefined,
@@ -32,14 +32,15 @@ it('uses the resolved build id when registry resolution succeeds', async () => {
   expect(browsersMock.computeExecutablePath).toHaveBeenCalledWith(
     expect.objectContaining({ buildId: 'resolved-build-id' }),
   );
-  expect(path).toContain('resolved-build-id');
+  expect(buildId).toBe('resolved-build-id');
+  expect(executablePath).toContain('resolved-build-id');
   expect(logWarn).not.toHaveBeenCalled();
 });
 
 it('falls back to the cached build id when registry resolution fails', async () => {
   // A successful resolution first persists the build id to the cache.
   browsersMock.resolveBuildId.mockResolvedValueOnce('cached-build-id');
-  await getExecutableBrowserPath({
+  await resolveBrowserBuild({
     type: 'chrome',
     tag: 'stable',
     executablePath: undefined,
@@ -51,7 +52,7 @@ it('falls back to the cached build id when registry resolution fails', async () 
     new Error('getaddrinfo ENOTFOUND googlechromelabs.github.io'),
   );
 
-  const path = await getExecutableBrowserPath({
+  const { buildId, executablePath } = await resolveBrowserBuild({
     type: 'chrome',
     tag: 'stable',
     executablePath: undefined,
@@ -60,7 +61,8 @@ it('falls back to the cached build id when registry resolution fails', async () 
   expect(browsersMock.computeExecutablePath).toHaveBeenLastCalledWith(
     expect.objectContaining({ buildId: 'cached-build-id' }),
   );
-  expect(path).toContain('cached-build-id');
+  expect(buildId).toBe('cached-build-id');
+  expect(executablePath).toContain('cached-build-id');
   expect(logWarn).toHaveBeenCalledWith(
     expect.stringContaining('using the cached build ID cached-build-id'),
   );
@@ -72,7 +74,7 @@ it('throws when registry resolution fails without a cached build id', async () =
   );
 
   await expect(
-    getExecutableBrowserPath({
+    resolveBrowserBuild({
       type: 'chrome',
       tag: 'stable',
       executablePath: undefined,
