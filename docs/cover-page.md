@@ -32,9 +32,7 @@ The content of the generated cover HTML file will be as follows:
 </html>
 ```
 
-If `theme` is specified in the configuration file, the generated cover page has the same page size as the other pages. The declarations that determine the page size, such as `size` in `@page` rules, and the writing mode are extracted from the CSS of the theme and added to the `<style>` element. The other styles of the theme, such as page margins and page numbers, are not applied to the cover page.
-
-Stylesheets that the theme imports from a URL (e.g., `@import url('https://example.com/style.css')`) are not extracted. If the page size is specified in such a stylesheet, specify it with the `size` option or in the CSS of the theme itself.
+If `theme` is specified in the configuration file, the generated cover page has the same page size as the other pages.
 
 The `cover` can also be specified as an object with the following properties:
 

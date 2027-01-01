@@ -21,6 +21,7 @@ import {
 import { Logger } from '../src/logger.js';
 import {
   clearPostcssConfigCache,
+  clearRemoteThemeCache,
   collectCssPackageImports,
   extractThemePageSizeCss,
   loadPostcssConfig,
@@ -43,6 +44,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   clearPostcssConfigCache();
+  clearRemoteThemeCache();
   await rm(projectDir, { recursive: true, force: true });
 });
 
@@ -1264,6 +1266,7 @@ describe('extractThemePageSizeCss', () => {
       themesDir: abs('.vivliostyle/themes'),
       postcss: UseTemporaryServerRoot,
       proxy: undefined,
+      ignoreHttpsErrors: false,
       ...options,
     });
   const fileTheme = (rel: string): ParsedTheme => ({
@@ -1302,10 +1305,13 @@ describe('extractThemePageSizeCss', () => {
           margin: 20mm !important;
           marks: crop;
           bleed: 3mm;
+          crop-marks-line-color: red;
           @bottom-center { --x: 1; content: counter(page); }
         }
         @page :first { counter-reset: page 10; }
         @page sec { size: A5; }
+        @page:first { margin: 0; size: A6; }
+        @PAGE:Left { margin: 0; }
         section {
           page: sec;
           & h1 { page: auto; color: red; }
@@ -1324,14 +1330,58 @@ describe('extractThemePageSizeCss', () => {
           -epub-writing-mode: vertical-rl;
           WRITING-MODE: vertical-rl !important
         }
-        @page { size: var(--size); page-orientation: rotate-left; marks: crop; bleed: 3mm }
+        @page { size: var(--size); page-orientation: rotate-left; marks: crop; bleed: 3mm; crop-marks-line-color: red }
         @page sec { size: A5 }
+        @page:first { size: A6 }
         section {
           page: sec;
           & h1 { page: auto }
           @media print { direction: rtl }
         }
         @media print { @supports (size: A5) { @page { size: A5 } } }`),
+    );
+  });
+
+  it('ignores the rules invalidated by a stray semicolon', async () => {
+    writeFiles({
+      'theme.css': `
+        :root { page: a };
+        h1 { color: red }
+        @page a { size: A4 };
+        /* comment */
+        @layer invalid;
+        @page a { size: A5 }
+        @layer b;;
+        @page b { size: A5 }
+        @media print {
+          h1 { color: red };
+          @page c { size: A5 }
+          @page d { size: A4; margin: 0;; marks: crop; @top-left {} bleed: 3mm };
+        }
+        h2 {
+          color: red;;
+          page: e;
+          & a { color: red };
+          page: invalid;
+          & b { page: invalid }
+          & i { page: f }
+        };
+        @namespace invalid 'x';
+        h3 { color: red };`,
+      'import.css': "h1 {}; @import 'theme.css'; h2 {} h3 { page: g }",
+    });
+    expect(await extract([fileTheme('import.css')])).toBe(
+      'h3 {\n    page: g;\n}',
+    );
+    const css = await extract([fileTheme('theme.css')]);
+    expect(css).not.toContain('};');
+    expect(minify(css)).toBe(
+      minify(`
+        :root { page: a }
+        @page a { size: A4 }
+        @layer b;
+        @media print { @page d { size: A4; bleed: 3mm } }
+        h2 { page: e; & i { page: f } }`),
     );
   });
 
@@ -1447,6 +1497,21 @@ describe('extractThemePageSizeCss', () => {
     );
   });
 
+  it('resolves percent-encoded imports', async () => {
+    writeFiles({
+      'theme.css': `
+        @import './my%20page.css?v=%';
+        @import 'css/%E8%A1%A8%E7%B4%99.css';
+        @import './100%.css';`,
+      'my page.css': '@page a { size: A4; }',
+      'css/表紙.css': '@page b { size: A5; }',
+      '100%.css': '@page c { size: A6; }',
+    });
+    expect(minify(await extract([fileTheme('theme.css')]))).toBe(
+      '@page a{size: A4}@page b{size: A5}@page c{size: A6}',
+    );
+  });
+
   it('concatenates file and package themes in order', async () => {
     writeFiles({
       '.vivliostyle/themes/node_modules/theme-a/package.json': JSON.stringify({
@@ -1520,36 +1585,92 @@ describe('extractThemePageSizeCss', () => {
     ).toBe('@page{size: A5}');
   });
 
-  it('fetches a theme specified with a URL', async () => {
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-      vi.unstubAllEnvs();
-    });
-    vi.stubEnv('HTTP_PROXY', '');
+  describe('with a theme specified with a URL', () => {
     const theme: ParsedTheme = {
       type: 'uri',
       name: 'theme.css',
       location: 'https://example.com/theme.css',
     };
     const fetch = vi.fn<typeof globalThis.fetch>();
-    vi.stubGlobal('fetch', fetch);
-    const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
 
-    fetch.mockResolvedValueOnce(
-      new Response("@import 'a.css' layer(a); @page { size: A5; margin: 0; }"),
-    );
-    expect(minify(await extract([theme]))).toBe('@layer a;@page{size: A5}');
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch.mock.calls[0][0]).toBe(theme.location);
-    expect(warn).not.toHaveBeenCalled();
+    beforeEach(() => {
+      fetch.mockReset();
+      vi.stubEnv('HTTP_PROXY', '');
+      vi.stubGlobal('fetch', fetch);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.doUnmock('undici');
+    });
 
-    fetch.mockResolvedValueOnce(
-      new Response('@namespace x "</style><script>"; @page { size: A5; }'),
-    );
-    expect(await extract([theme])).not.toMatch(/<\/style/iv);
+    it('fetches the theme', async () => {
+      fetch.mockResolvedValueOnce(
+        new Response(
+          "@import 'a.css' layer(a); @page { size: A5; margin: 0; }",
+        ),
+      );
+      expect(minify(await extract([theme]))).toBe('@layer a;@page{size: A5}');
+      expect(fetch.mock.calls[0][0]).toBe(theme.location);
+    });
 
-    fetch.mockResolvedValueOnce(new Response('', { status: 404 }));
-    expect(await extract([theme])).toBe('');
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining(theme.location));
+    it('escapes the end tag of the style element', async () => {
+      fetch.mockResolvedValueOnce(
+        new Response('@namespace x "</style><script>"; @page { size: A5; }'),
+      );
+      const css = await extract([theme]);
+      expect(css).toContain('@namespace x');
+      expect(css).not.toMatch(/<\/style/iv);
+    });
+
+    it('fetches the theme once until the cache is cleared', async () => {
+      fetch.mockImplementation(() =>
+        Promise.resolve(
+          new Response('@namespace h "x"; @page { size: A5; margin: 0; }'),
+        ),
+      );
+      const [first, ...rest] = await Promise.all([
+        extract([theme]),
+        extract([theme, theme]),
+        extract([theme]),
+      ]);
+      expect(minify(first)).toBe('@namespace h "x";@page{size: A5}');
+      expect(minify(rest[0])).toBe(
+        '@namespace h "x";@page{size: A5}@page{size: A5}',
+      );
+      expect(rest[1]).toBe(first);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      clearRemoteThemeCache();
+      expect(await extract([theme])).toBe(first);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('warns only once about a theme that cannot be fetched', async () => {
+      const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
+      fetch.mockResolvedValue(new Response('', { status: 404 }));
+      expect(await extract([theme])).toBe('');
+      expect(await extract([theme])).toBe('');
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(theme.location),
+      );
+    });
+
+    it('accepts insecure certificates with ignoreHttpsErrors', async () => {
+      const Agent = vi.fn<(options: object) => void>();
+      vi.doMock('undici', () => ({
+        Agent,
+        EnvHttpProxyAgent: vi.fn<() => void>(),
+        fetch: () => Promise.resolve(new Response('@page { size: A5; }')),
+      }));
+      expect(minify(await extract([theme], { ignoreHttpsErrors: true }))).toBe(
+        '@page{size: A5}',
+      );
+      expect(Agent).toHaveBeenCalledWith({
+        connect: { rejectUnauthorized: false },
+      });
+      expect(fetch).not.toHaveBeenCalled();
+    });
   });
 });

@@ -57,6 +57,7 @@ export function createFetch(options: {
   proxyBypass?: string;
   proxyUser?: string;
   proxyPass?: string;
+  acceptInsecureCerts?: boolean;
   signal?: AbortSignal;
 }): Fetch {
   const proxyUrl = options.proxyServer ?? process.env.HTTP_PROXY;
@@ -67,25 +68,35 @@ export function createFetch(options: {
           `${options.proxyUser}:${options.proxyPass}`,
         ).toString('base64')}`
       : undefined;
-  let proxiedFetch: Promise<Fetch> | undefined;
+  const tls = options.acceptInsecureCerts
+    ? { rejectUnauthorized: false }
+    : undefined;
+  let undiciFetch: Promise<Fetch> | undefined;
   const resolveFetch = (): Promise<Fetch> => {
-    if (!proxyUrl) {
+    if (!proxyUrl && !tls) {
       return Promise.resolve(globalThis.fetch);
     }
-    // undici is loaded only for proxied requests so that bundles of the CLI
-    // for non-Node runtimes (e.g. the vivliostyle.pub worker) never evaluate
-    // it. Its dispatcher is paired with its own fetch because Node's built-in
-    // fetch bundles a different undici whose handler API may not match.
-    proxiedFetch ??= import('undici').then(({ EnvHttpProxyAgent, fetch }) => {
-      const dispatcher = new EnvHttpProxyAgent({
-        httpProxy: proxyUrl,
-        httpsProxy: proxyUrl,
-        noProxy,
-        token,
-      });
-      return (url, init) => fetch(url, { ...init, dispatcher });
-    });
-    return proxiedFetch;
+    // undici is loaded only for requests that need its dispatcher so that
+    // bundles of the CLI for non-Node runtimes (e.g. the vivliostyle.pub
+    // worker) never evaluate it. Its dispatcher is paired with its own fetch
+    // because Node's built-in fetch bundles a different undici whose handler
+    // API may not match.
+    undiciFetch ??= import('undici').then(
+      ({ Agent, EnvHttpProxyAgent, fetch }) => {
+        const dispatcher = proxyUrl
+          ? new EnvHttpProxyAgent({
+              httpProxy: proxyUrl,
+              httpsProxy: proxyUrl,
+              noProxy,
+              token,
+              connect: tls,
+              requestTls: tls,
+            })
+          : new Agent({ connect: tls });
+        return (url, init) => fetch(url, { ...init, dispatcher });
+      },
+    );
+    return undiciFetch;
   };
   return (url, fetchOptions) => {
     const signal = fetchOptions?.signal ?? options.signal;

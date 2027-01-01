@@ -25,6 +25,7 @@ import {
 } from '../processor/asset.js';
 import {
   clearPostcssConfigCache,
+  clearRemoteThemeCache,
   collectThemeCssEntryFiles,
   type PostcssConfig,
   resolvePostcssConfig,
@@ -179,6 +180,7 @@ export function vsDevServerPlugin({
       await import('../processor/compile.js');
     const prevConfig = config;
     clearPostcssConfigCache();
+    clearRemoteThemeCache();
     config = await reloadConfig(prevConfig, inlineConfig, server?.config);
 
     transformCache.clear();
