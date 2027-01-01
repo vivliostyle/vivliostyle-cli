@@ -908,7 +908,13 @@ export async function validateThemeCssDependencies(
  * Properties that determine the page size, in addition to custom properties
  * that their values may refer to.
  */
-const PAGE_SIZE_PROPERTIES = new Set(['size', 'marks', 'bleed', 'crop-offset']);
+const PAGE_SIZE_PROPERTIES = new Set([
+  'size',
+  'page-orientation',
+  'marks',
+  'bleed',
+  'crop-offset',
+]);
 
 /**
  * Properties that determine the page that a document uses and the page
@@ -1036,6 +1042,26 @@ function wrapInImportConditions(
 }
 
 /**
+ * Collect the namespace prefixes, which selectors may refer to. They have to be
+ * declared before any other rules. The default namespace is left out, because
+ * it would also apply to the other stylesheets.
+ */
+function collectNamespacePrefixes(
+  root: postcss.Root,
+  namespaces: Set<string>,
+): void {
+  root.each((node) => {
+    if (
+      node.type === 'atrule' &&
+      node.name.toLowerCase() === 'namespace' &&
+      !/^(?:url\(|["'])/iv.test(node.params)
+    ) {
+      namespaces.add(node.params);
+    }
+  });
+}
+
+/**
  * Replace `@import` rules with the contents of the stylesheets. An import
  * without contents is also replaced, because it still declares its layer.
  */
@@ -1056,11 +1082,13 @@ async function extractPageSizeFromFile({
   file,
   resolver,
   postcssConfig,
+  namespaces,
   importers = [],
 }: {
   file: string;
   resolver: ThemeCssResolver;
   postcssConfig: PostcssConfig | undefined;
+  namespaces: Set<string>;
   importers?: string[];
 }): Promise<postcss.Root> {
   const { css } = await processCss({
@@ -1086,6 +1114,7 @@ async function extractPageSizeFromFile({
         file: imported,
         resolver,
         postcssConfig,
+        namespaces,
         importers: ancestors,
       });
       return nodes;
@@ -1095,6 +1124,7 @@ async function extractPageSizeFromFile({
       return [];
     }
   });
+  collectNamespacePrefixes(root, namespaces);
   pickPageSizeDeclarations(root);
   return root;
 }
@@ -1103,7 +1133,10 @@ const THEME_FETCH_TIMEOUT = 10_000;
 
 async function extractPageSizeFromUrl(
   { location }: UriTheme,
-  proxy: ResolvedTaskConfig['proxy'],
+  {
+    proxy,
+    namespaces,
+  }: Pick<ResolvedTaskConfig, 'proxy'> & { namespaces: Set<string> },
 ): Promise<postcss.Root | undefined> {
   const fetch = createFetch({
     proxyServer: proxy?.server,
@@ -1116,6 +1149,7 @@ async function extractPageSizeFromUrl(
       signal: AbortSignal.timeout(THEME_FETCH_TIMEOUT),
     });
     const root = postcss.parse(await response.text());
+    collectNamespacePrefixes(root, namespaces);
     await inlineImports(root, () => Promise.resolve([]));
     pickPageSizeDeclarations(root);
     return root;
@@ -1152,16 +1186,27 @@ export async function extractThemePageSizeCss({
     // A broken PostCSS config is reported by the scan of the theme dependencies
     Logger.debug('css > skipped loading the PostCSS config %o', error);
   }
+  const namespaces = new Set<string>();
   const extracted: string[] = [];
   for (const theme of themes) {
     const roots: (postcss.Root | undefined)[] = [];
     if (theme.type === 'uri') {
-      roots.push(await extractPageSizeFromUrl(theme, config.proxy));
+      roots.push(
+        await extractPageSizeFromUrl(theme, {
+          proxy: config.proxy,
+          namespaces,
+        }),
+      );
     } else {
       for (const file of collectThemeCssEntryFiles(new Set([theme])).files) {
         try {
           roots.push(
-            await extractPageSizeFromFile({ file, resolver, postcssConfig }),
+            await extractPageSizeFromFile({
+              file,
+              resolver,
+              postcssConfig,
+              namespaces,
+            }),
           );
         } catch (error) {
           Logger.debug('css > skipped extracting from %s %o', file, error);
@@ -1174,6 +1219,11 @@ export async function extractThemePageSizeCss({
         extracted.push(root.toString());
       }
     }
+  }
+  if (extracted.length > 0) {
+    extracted.unshift(
+      ...[...namespaces].map((params) => `@namespace ${params};`),
+    );
   }
   return extracted.join('\n');
 }

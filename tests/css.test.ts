@@ -1297,6 +1297,7 @@ describe('extractThemePageSizeCss', () => {
         h1 { margin: 1em; }
         @page {
           size: var(--size);
+          page-orientation: rotate-left;
           margin: 20mm !important;
           marks: crop;
           bleed: 3mm;
@@ -1321,7 +1322,7 @@ describe('extractThemePageSizeCss', () => {
           -epub-writing-mode: vertical-rl;
           WRITING-MODE: vertical-rl !important
         }
-        @page { size: var(--size); marks: crop; bleed: 3mm }
+        @page { size: var(--size); page-orientation: rotate-left; marks: crop; bleed: 3mm }
         @page sec { size: A5 }
         section {
           page: sec;
@@ -1382,6 +1383,32 @@ describe('extractThemePageSizeCss', () => {
         @media screen { @layer colors; }
         @layer theme { @page { size: A5; } }`),
     );
+  });
+
+  it('declares the namespace prefixes before the other rules', async () => {
+    writeFiles({
+      'a.css': `
+        @import 'b.css' print;
+        @namespace 'http://www.w3.org/2000/svg';
+        @namespace h url(http://www.w3.org/1999/xhtml);
+        h|section { page: a; }`,
+      'b.css': `
+        @namespace epub 'http://www.idpf.org/2007/ops';
+        html, [epub|type='cover'] { page: b; }`,
+      'c.css': `
+        @namespace h url(http://www.w3.org/1999/xhtml);
+        h1 { color: red; }`,
+    });
+    expect(
+      minify(await extract([fileTheme('a.css'), fileTheme('c.css')])),
+    ).toBe(
+      minify(`
+        @namespace epub 'http://www.idpf.org/2007/ops';
+        @namespace h url(http://www.w3.org/1999/xhtml);
+        @media print { html, [epub|type='cover'] { page: b; } }
+        h|section { page: a; }`),
+    );
+    expect(await extract([fileTheme('c.css')])).toBe('');
   });
 
   it('inlines imported stylesheets with their conditions', async () => {
