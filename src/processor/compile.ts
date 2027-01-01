@@ -1,11 +1,7 @@
 import fs from 'node:fs';
 
-import type jsdom from '@vivliostyle/jsdom';
-import type { JSDOM } from '@vivliostyle/jsdom';
 import { copy, move } from 'fs-extra/esm';
 import upath from 'upath';
-import serializeToXml from 'w3c-xmlserializer';
-import MIMEType from 'whatwg-mimetype';
 
 import {
   type ContentsEntry,
@@ -18,7 +14,6 @@ import {
   type WebPublicationManifestConfig,
 } from '../config/resolve.js';
 import type { ArticleEntryConfig } from '../config/schema.js';
-import { XML_DECLARATION } from '../constants.js';
 import { Logger } from '../logger.js';
 import { writePublicationManifest } from '../output/webbook.js';
 import {
@@ -26,6 +21,7 @@ import {
   executeWithCleanupOnInterrupt,
   pathContains,
   pathEquals,
+  removeUrlCredentials,
   toError,
   writeFileIfChanged,
 } from '../util.js';
@@ -37,18 +33,21 @@ import {
   resolvePackageCssSubpath,
   resolvePostcssConfig,
 } from './css.js';
+import * as dom from './dom.js';
+import type { HtmlDocument } from './dom.js';
 import {
-  createVirtualConsole,
   generateDefaultCoverHtml,
   generateDefaultTocHtml,
-  getJsdomFromString,
-  getJsdomFromUrlOrFile,
   processCoverHtml,
   processManuscriptHtml,
   processTocHtml,
-  ResourceLoader,
 } from './html.js';
 import { processMarkdown } from './markdown.js';
+import {
+  loadDocument,
+  parseMimeType,
+  ResourceLoader,
+} from './resource-loader.js';
 import {
   checkThemeInstallationNecessity,
   getLocalThemePaths,
@@ -227,7 +226,7 @@ export async function transformManuscript(
     isContentsEntry(entry) || isCoverEntry(entry)
       ? entry.template
       : entry.source;
-  let content: JSDOM | undefined;
+  let content: HtmlDocument | undefined;
   let resourceLoader: ResourceLoader | undefined;
   let resourceUrl: string | undefined;
 
@@ -254,12 +253,12 @@ export async function transformManuscript(
           language: language ?? undefined,
         },
       );
-      content = getJsdomFromString({ html: String(vfile) });
+      content = dom.parseHtml(String(vfile));
     } else if (
       source.contentType === 'text/html' ||
       source.contentType === 'application/xhtml+xml'
     ) {
-      content = await getJsdomFromUrlOrFile({ src: source.pathname });
+      content = await loadDocument(source.pathname);
       content = await processManuscriptHtml(content, {
         style,
         title: entry.title,
@@ -275,45 +274,32 @@ export async function transformManuscript(
     resourceUrl = /^https?:/v.test(source.href)
       ? source.href
       : `${rootUrl}${source.href}`;
-    resourceLoader = new ResourceLoader();
+    resourceLoader = new ResourceLoader(resourceUrl);
     try {
-      await getJsdomFromUrlOrFile({
-        src: resourceUrl,
-        resourceLoader,
-        virtualConsole: createVirtualConsole((error) => {
-          Logger.logError(`Failed to fetch resources: ${error.detail}`);
-        }),
-      });
+      content = await resourceLoader.loadDocument(resourceUrl);
     } catch (error) {
       const thrownError = toError(error);
       throw new DetailError(
-        `Failed to fetch the content from ${resourceUrl}`,
+        `Failed to fetch the content from ${removeUrlCredentials(resourceUrl)}`,
         thrownError.stack ?? thrownError.message,
       );
     }
-
-    const contentFetcher = resourceLoader.fetcherMap.get(resourceUrl);
-    if (contentFetcher) {
-      const buffer = await contentFetcher;
-      const contentType = contentFetcher.response?.headers['content-type'];
-      if (!contentType || new MIMEType(contentType).essence !== 'text/html') {
-        throw new Error(`The content is not an HTML document: ${resourceUrl}`);
-      }
-      content = getJsdomFromString({ html: buffer.toString('utf8') });
-      content = await processManuscriptHtml(content, {
-        style,
-        title: entry.title,
-        contentType: 'text/html',
-        language,
-      });
+    const { contentType } = await resourceLoader.fetch(resourceUrl);
+    if (parseMimeType(contentType)?.essence !== 'text/html') {
+      throw new Error(
+        `The content is not an HTML document: ${removeUrlCredentials(resourceUrl)}`,
+      );
     }
-  } else if (entry.rel === 'contents') {
-    content = getJsdomFromString({
-      html: generateDefaultTocHtml({
-        language,
-        title,
-      }),
+    await resourceLoader.fetchSubresources(content);
+    dom.normalizeCharsetDeclarations(content);
+    content = await processManuscriptHtml(content, {
+      style,
+      title: entry.title,
+      contentType: 'text/html',
+      language,
     });
+  } else if (entry.rel === 'contents') {
+    content = dom.parseHtml(generateDefaultTocHtml({ language, title }));
     content = await processManuscriptHtml(content, {
       style,
       title,
@@ -321,9 +307,9 @@ export async function transformManuscript(
       language,
     });
   } else if (entry.rel === 'cover') {
-    content = getJsdomFromString({
-      html: generateDefaultCoverHtml({ language, title: entry.title }),
-    });
+    content = dom.parseHtml(
+      generateDefaultCoverHtml({ language, title: entry.title }),
+    );
     content = await processManuscriptHtml(content, {
       style,
       title: entry.title,
@@ -371,12 +357,7 @@ export async function transformManuscript(
     });
   }
 
-  let html;
-  if (content.window.document.contentType === 'application/xhtml+xml') {
-    html = `${XML_DECLARATION}\n${serializeToXml(content.window.document)}`;
-  } else {
-    html = content.serialize();
-  }
+  const html = dom.serializeDocument(content);
   const htmlBuffer = Buffer.from(html, 'utf8');
   if (
     !source ||
@@ -386,24 +367,13 @@ export async function transformManuscript(
   }
 
   if (source?.type === 'uri' && resourceLoader && resourceUrl) {
-    const fetcher = resourceLoader.fetcherMap.get(resourceUrl);
-    /* v8 ignore next 3 */
-    if (!fetcher) {
-      throw new Error(`Failed to locate the fetched content: ${resourceUrl}`);
-    }
-    const { response } = fetcher;
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- jsdom's AbortablePromise is a Promise augmented with abort()/response, assembled below
-    const contentFetcher = Promise.resolve(
-      htmlBuffer,
-    ) as jsdom.AbortablePromise<Buffer>;
-    contentFetcher.abort = () => {};
-    contentFetcher.response = response;
-    resourceLoader.fetcherMap.set(resourceUrl, contentFetcher);
-
-    await ResourceLoader.saveFetchedResources({
-      fetcherMap: resourceLoader.fetcherMap,
-      rootUrl: resourceUrl,
+    const resource = await resourceLoader.fetch(resourceUrl);
+    resourceLoader.setResource(resourceUrl, { ...resource, body: htmlBuffer });
+    await resourceLoader.save({
       outputDir: source.rootDir,
+      onError: (error) => {
+        Logger.logError(`Failed to fetch resources: ${error}`);
+      },
     });
   }
 

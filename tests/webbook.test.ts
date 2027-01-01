@@ -3,9 +3,10 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 import './mocks/fs.js';
 import './mocks/tmp.js';
-import './mocks/vivliostyle__jsdom.js';
+import './mocks/fetch.js';
 import type { VivliostyleConfigSchema } from '../src/config/schema.js';
 import { getWebPubResourceMatcher } from '../src/processor/asset.js';
+import { parseXhtml } from '../src/processor/dom.js';
 import { formatHtml, runCommand, toTree } from './command-util.js';
 
 const mockedThemeModule = vi.hoisted(() => ({
@@ -280,6 +281,92 @@ it('generate webpub from a remote HTML document', async () => {
   );
 });
 
+it('retrieves subresources and reports missing ones', async () => {
+  const files = {
+    'doc/index.html': `<!DOCTYPE html><html><head>
+      <link rel="stylesheet" href="style.css">
+      <style>@import "inline.css";</style>
+      </head><body>
+      <img src="a.png#hash"><img src="missing.png">
+      <img src="https://other.example.com/x.png"><img src="data:,x">
+      <iframe src="frame.html"></iframe>
+      <noscript><img src="noscript.png"></noscript>
+      </body></html>`,
+    'doc/style.css': '@import url("nested/a.css") print;',
+    'doc/nested/a.css': '@import "../style.css"; @import "b.css";',
+    'doc/nested/b.css': '',
+    'doc/inline.css': '',
+    'doc/a.png': '',
+    'doc/noscript.png': '',
+    'doc/frame.html': '',
+  };
+  vol.fromJSON(files, '/work/input');
+  vol.fromJSON(files, '/remote');
+  await runCommand(['build', 'input/doc/index.html', '-o', 'local'], {
+    cwd: '/work',
+  });
+  await runCommand(['build', 'https://example.com/remote/doc/', '-o', 'http'], {
+    cwd: '/work',
+  });
+
+  const expected = [
+    ...Object.keys(files).map((v) => v.slice('doc/'.length)),
+    'publication.json',
+  ].toSorted();
+  expect(Object.keys(vol.toJSON('/work/local', {}, true)).toSorted()).toEqual(
+    expected,
+  );
+  expect(
+    Object.keys(vol.toJSON('/work/http', {}, true))
+      .map((v) => v.replace('remote/doc/', ''))
+      .toSorted(),
+  ).toEqual(expected);
+});
+
+it('retrieves resources whose names start with dots', async () => {
+  vol.fromJSON({
+    '/work/input/index.html':
+      '<link rel="stylesheet" href="..theme/a.css"><img src="...b.png">',
+    '/work/input/..theme/a.css': '',
+    '/work/input/...b.png': '',
+  });
+  await runCommand(['build', './input/index.html', '-o', 'output'], {
+    cwd: '/work',
+  });
+  expect(Object.keys(vol.toJSON('/work/output', {}, true))).toEqual(
+    expect.arrayContaining(['..theme/a.css', '...b.png']),
+  );
+});
+
+it('keeps an XHTML entry well-formed', async () => {
+  vol.fromJSON({
+    '/work/input/index.xhtml': `<?xml version="1.0" encoding="UTF-8"?>
+      <html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title><meta charset="utf-8"/></head><body><br/></body></html>`,
+  });
+  await runCommand(['build', 'input/index.xhtml', '-o', 'output'], {
+    cwd: '/work',
+  });
+  const xhtml = vol.readFileSync('/work/output/index.xhtml', 'utf8') as string;
+  expect(xhtml).toContain('rel="publication"');
+  expect(() => parseXhtml(xhtml)).not.toThrow();
+});
+
+it('does not write remote resources outside of the output directory', async () => {
+  vol.fromJSON({
+    '/remote/index.html': `<!DOCTYPE html>
+      <img src="..%5C..%5C..%5Cescaped.png"><img src="a%5Cb.png">`,
+    '/remote/..\\..\\..\\escaped.png': 'image',
+    '/remote/a\\b.png': 'image',
+  });
+  const servedFiles = new Set(Object.keys(vol.toJSON()));
+  await runCommand(['build', 'https://example.com/remote/', '-o', 'output'], {
+    cwd: '/work/project',
+  });
+  const written = Object.keys(vol.toJSON()).filter((v) => !servedFiles.has(v));
+  expect(written).toContain('/work/project/output/remote/a/b.png');
+  expect(written.filter((v) => v.includes('escaped.png'))).toEqual([]);
+});
+
 it('generate webpub from a data URI input', async () => {
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title></title></head><body>Hi</body></html>`;
   await runCommand(
@@ -442,4 +529,59 @@ it('copies theme packages mounted from the project node_modules', async () => {
       'themes/node_modules/theme-y/theme.css',
     ]),
   );
+});
+
+it('follows a publication link regardless of the case of its rel', async () => {
+  vol.fromJSON({
+    '/work/input/index.html':
+      '<link rel="Publication" href="publication.json"><title>t</title>',
+    '/work/input/c2.html': '<title>c2</title>',
+    '/work/input/publication.json': JSON.stringify({
+      '@context': ['https://schema.org', 'https://www.w3.org/ns/pub-context'],
+      type: 'Book',
+      conformsTo: 'https://www.w3.org/TR/pub-manifest/',
+      name: 'Book title',
+      readingOrder: ['index.html', 'c2.html'],
+    }),
+  });
+  await runCommand(['build', 'input/index.html', '-o', 'output'], {
+    cwd: '/work',
+  });
+  const file = vol.toJSON();
+  expect(file).toHaveProperty(['/work/output/c2.html']);
+  expect(JSON.parse(file['/work/output/publication.json']!).name).toBe(
+    'Book title',
+  );
+});
+
+it('builds remote entries with a legacy encoding and duplicated headers', async () => {
+  // `日本` in Shift_JIS
+  const body = Buffer.concat([
+    Buffer.from(
+      '<meta charset="shift_jis"><meta http-equiv="Content-Type" content="text/html; charset=Shift_JIS"><title>t</title>',
+    ),
+    Buffer.from([0x93, 0xfa, 0x96, 0x7b]),
+  ]);
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+    const headers = new Headers({ 'content-type': 'text/html' });
+    headers.append('content-type', 'text/html');
+    return Promise.resolve(new Response(new Uint8Array(body), { headers }));
+  });
+  try {
+    vol.fromJSON({
+      '/work/vivliostyle.config.json': JSON.stringify({
+        entry: 'https://example.com/dup/',
+        output: 'output',
+      }),
+    });
+    await runCommand(['build'], { cwd: '/work' });
+  } finally {
+    fetch.mockRestore();
+  }
+  const [, html] = Object.entries(vol.toJSON('/work/output')).find(([path]) =>
+    path.endsWith('dup/index.html'),
+  )!;
+  expect(html).toContain('日本');
+  expect(html).toContain('<meta charset="utf-8">');
+  expect(html).toContain('content="text/html; charset=utf-8"');
 });

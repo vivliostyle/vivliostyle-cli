@@ -3,18 +3,12 @@
 // Mark these modules as dynamic imports to prevent execution failure
 // when trying to import unnecessary modules in a standalone environment.
 export const nodeExternalModules = [
-  '@napi-rs/canvas',
   '@puppeteer/browsers',
   'mupdf',
   'puppeteer-core',
 ] as const;
 
-// The namespace object that dynamic import() returns for a CommonJS
-// module; `typeof import(...)` alone yields what require() returns.
-type CjsNamespace<M> = { default: M } & Pick<M, keyof M>;
-
 export type NodeExternalModules = {
-  '@napi-rs/canvas': CjsNamespace<typeof import('@napi-rs/canvas')>;
   '@puppeteer/browsers': typeof import('@puppeteer/browsers');
   mupdf: typeof import('mupdf');
   'puppeteer-core': typeof import('puppeteer-core');

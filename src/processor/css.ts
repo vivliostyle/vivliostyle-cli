@@ -542,6 +542,17 @@ function collectImportRules(
  * of the project's PostCSS config run before the rewriting, so that the
  * `@import` rules they emit are rewritten as well.
  */
+export function collectCssImportSpecifiers(code: string): string[] {
+  let root: postcss.Root;
+  try {
+    root = postcss.parse(code);
+  } catch (error) {
+    Logger.debug('Failed to parse CSS', error);
+    return [];
+  }
+  return collectImportRules(root).map(({ specifier }) => specifier);
+}
+
 export async function transformCssImports({
   code,
   importer,

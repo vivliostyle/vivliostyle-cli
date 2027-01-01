@@ -706,6 +706,13 @@ export function whichPm(): PackageManager {
   return name as PackageManager;
 }
 
+export function removeUrlCredentials(url: string): string {
+  const result = new URL(url);
+  result.username = '';
+  result.password = '';
+  return result.href;
+}
+
 export const cliRoot = upath.join(import.meta.filename, '../..');
 export const cliVersion = (() => {
   if (import.meta.env?.VITEST) {

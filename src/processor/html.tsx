@@ -1,17 +1,7 @@
-import { fileURLToPath, pathToFileURL } from 'node:url';
-
-import type { VirtualConsole } from '@vivliostyle/jsdom';
-import jsdom, {
-  type AbortablePromise,
-  ResourceLoader as BaseResourceLoader,
-  JSDOM,
-} from '@vivliostyle/jsdom';
-import DOMPurify, { type WindowLike } from 'dompurify';
 import type { RootContent } from 'hast';
 import { toHtml } from 'hast-util-to-html';
 import { h } from 'hastscript';
 import upath from 'upath';
-import MIMEType from 'whatwg-mimetype';
 
 import type { ManuscriptEntry } from '../config/resolve.js';
 import type {
@@ -22,249 +12,44 @@ import type {
 import { Logger } from '../logger.js';
 import { decodePublicationManifest } from '../output/webbook.js';
 import type { PublicationManifest } from '../schema/publication.schema.js';
-import {
-  DetailError,
-  assertPubManifestSchema,
-  isValidUri,
-  toError,
-  writeFileIfChanged,
-} from '../util.js';
-
-export const createVirtualConsole = (
-  onError: (error: DetailError) => void,
-): VirtualConsole => {
-  const virtualConsole = new jsdom.VirtualConsole();
-  /* v8 ignore start */
-  virtualConsole.on('error', (message) => {
-    Logger.debug('[JSDOM Console] error:', message);
-  });
-  virtualConsole.on('warn', (message) => {
-    Logger.debug('[JSDOM Console] warn:', message);
-  });
-  virtualConsole.on('log', (message) => {
-    Logger.debug('[JSDOM Console] log:', message);
-  });
-  virtualConsole.on('info', (message) => {
-    Logger.debug('[JSDOM Console] info:', message);
-  });
-  virtualConsole.on('dir', (message) => {
-    Logger.debug('[JSDOM Console] dir:', message);
-  });
-  virtualConsole.on('jsdomError', (error) => {
-    // Most of CSS using Paged media will be failed to run CSS parser of JSDOM.
-    // We just ignore it because we don't use CSS parse results.
-    // https://github.com/jsdom/jsdom/blob/a39e0ec4ce9a8806692d986a7ed0cd565ec7498a/lib/jsdom/living/helpers/stylesheets.js#L33-L44
-    // see also: https://github.com/jsdom/jsdom/issues/2005
-    if (error.message === 'Could not parse CSS stylesheet') {
-      return;
-    }
-    onError(
-      new DetailError(
-        'Error occurred when loading content',
-        error.stack ?? error.message,
-      ),
-    );
-  });
-  /* v8 ignore stop */
-  return virtualConsole;
-};
-
-export const htmlPurify = DOMPurify(new JSDOM('').window as WindowLike);
-
-export class ResourceLoader extends BaseResourceLoader {
-  static dataUrlOrigin = 'http://localhost/' as const;
-
-  fetcherMap = new Map<string, jsdom.AbortablePromise<Buffer>>();
-
-  fetch(
-    url: string,
-    options?: jsdom.FetchOptions,
-  ): AbortablePromise<Buffer> | null {
-    Logger.debug(`[JSDOM] Fetching resource: ${url}`);
-    const fetcher = super.fetch(url, options);
-    if (fetcher) {
-      this.fetcherMap.set(url, fetcher);
-    }
-    return fetcher;
-  }
-
-  static async saveFetchedResources({
-    fetcherMap,
-    rootUrl,
-    outputDir,
-    onError,
-  }: {
-    fetcherMap: Map<string, jsdom.AbortablePromise<Buffer>>;
-    rootUrl: string;
-    outputDir: string;
-    onError?: (error: Error) => void;
-  }): Promise<{ url: string; encodingFormat?: string }[]> {
-    const rootHref = rootUrl.startsWith('data:')
-      ? ResourceLoader.dataUrlOrigin
-      : /^https?:/iv.test(rootUrl)
-        ? new URL('/', rootUrl).href
-        : new URL('.', rootUrl).href;
-
-    const normalizeToLocalPath = (urlString: string, mimeType?: string) => {
-      const url = new URL(urlString);
-      url.hash = '';
-      if (mimeType === 'text/html' && !/\.html?$/v.test(url.pathname)) {
-        url.pathname = `${url.pathname.replace(/\/$/v, '')}/index.html`;
-      }
-      const relTarget = upath.relative(rootHref, url.href);
-      return decodeURI(relTarget);
-    };
-
-    const fetchedResources: { url: string; encodingFormat?: string }[] = [];
-    await Promise.allSettled(
-      // oxlint-disable-next-line require-await -- Each callback must return a Promise for Promise.allSettled
-      [...fetcherMap.entries()].flatMap(async ([url, fetcher]) => {
-        if (!url.startsWith(rootHref)) {
-          return [];
-        }
-        return (
-          fetcher
-            .then((buffer) => {
-              let encodingFormat: string | undefined;
-              try {
-                const contentType = fetcher.response?.headers['content-type'];
-                if (contentType) {
-                  encodingFormat = new MIMEType(contentType).essence;
-                }
-                /* v8 ignore next 3 */
-              } catch (e) {
-                /* NOOP */
-              }
-              const relTarget = normalizeToLocalPath(url, encodingFormat);
-              const target = upath.join(outputDir, relTarget);
-              fetchedResources.push({ url: relTarget, encodingFormat });
-              writeFileIfChanged(target, buffer);
-            })
-            /* v8 ignore next */
-            .catch(onError)
-        );
-      }),
-    );
-    return fetchedResources;
-  }
-}
-
-export async function getJsdomFromUrlOrFile({
-  src,
-  resourceLoader,
-  virtualConsole = createVirtualConsole((error) => {
-    throw error;
-  }),
-}: {
-  src: string;
-  resourceLoader?: ResourceLoader;
-  virtualConsole?: VirtualConsole;
-}): Promise<JSDOM> {
-  const url = isValidUri(src) ? new URL(src) : pathToFileURL(src);
-  let dom: JSDOM;
-  if (url.protocol === 'http:' || url.protocol === 'https:') {
-    dom = await JSDOM.fromURL(src, {
-      virtualConsole,
-      resources: resourceLoader,
-    });
-  } else if (url.protocol === 'file:') {
-    if (resourceLoader) {
-      // oxlint-disable-next-line no-underscore-dangle -- jsdom ResourceLoader API
-      const file = resourceLoader._readFile(fileURLToPath(url));
-      resourceLoader.fetcherMap.set(url.href, file);
-    }
-    dom = await JSDOM.fromFile(fileURLToPath(url), {
-      virtualConsole,
-      resources: resourceLoader,
-      contentType:
-        src.endsWith('.xhtml') || src.endsWith('.xml')
-          ? 'application/xhtml+xml; charset=UTF-8'
-          : 'text/html; charset=UTF-8',
-    });
-  } else if (url.protocol === 'data:') {
-    const [head, body] = url.href.split(',', 2);
-    const data = decodeURIComponent(body);
-    const buffer = Buffer.from(
-      data,
-      /;base64$/iv.test(head) ? 'base64' : 'utf8',
-    );
-    const dummyUrl = `${ResourceLoader.dataUrlOrigin}index.html`;
-    if (resourceLoader) {
-      let timeoutId: ReturnType<typeof setTimeout>;
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- jsdom's AbortablePromise is a Promise augmented with abort()/response, assembled below
-      const promise = new Promise((resolve) => {
-        timeoutId = setTimeout(resolve, 0, buffer);
-      }) as AbortablePromise<Buffer>;
-      promise.abort = () => {
-        if (timeoutId !== undefined) {
-          clearTimeout(timeoutId);
-        }
-      };
-      resourceLoader.fetcherMap.set(dummyUrl, promise);
-    }
-    dom = new JSDOM(buffer.toString(), {
-      virtualConsole,
-      resources: resourceLoader,
-      contentType: 'text/html; charset=UTF-8',
-      url: dummyUrl,
-    });
-  } else {
-    throw new Error(`Unsupported protocol: ${url.protocol}`);
-  }
-  return dom;
-}
-
-export function getJsdomFromString({
-  html,
-  virtualConsole = createVirtualConsole((error) => {
-    throw error;
-  }),
-}: {
-  html: string;
-  virtualConsole?: VirtualConsole;
-}): JSDOM {
-  return new JSDOM(html, {
-    virtualConsole,
-  });
-}
+import { DetailError, assertPubManifestSchema, toError } from '../util.js';
+import * as dom from './dom.js';
+import type { HtmlDocument, HtmlElement } from './dom.js';
+import { loadDocument, type ResourceLoader } from './resource-loader.js';
+import { sanitizeHtml } from './sanitize.js';
 
 export async function getStructuredSectionFromHtml(
   htmlPath: string,
   href?: string,
 ): Promise<StructuredDocumentSection[]> {
-  const dom = await getJsdomFromUrlOrFile({ src: htmlPath });
-  const { document } = dom.window;
-  const allHeadings = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')]
-    .filter((el) => {
+  const document = await loadDocument(htmlPath);
+  const allHeadings = dom.findAllElements(
+    document,
+    (el) =>
+      /^h[1-6]$/v.test(el.tagName) &&
       // Exclude headings contained by blockquote
       // TODO: Make customizable
-      return !el.matches('blockquote *');
-    })
-    .toSorted((a, b) => {
-      const position = a.compareDocumentPosition(b);
-      // 2: DOCUMENT_POSITION_PRECEDING
-      // 4: DOCUMENT_POSITION_FOLLOWING
-      return position & 2 ? 1 : position & 4 ? -1 : 0;
-    });
+      !dom.hasAncestor(el, 'blockquote'),
+  );
 
-  function traverse(headers: Element[]): StructuredDocumentSection[] {
+  function traverse(headers: HtmlElement[]): StructuredDocumentSection[] {
     if (headers.length === 0) {
       return [];
     }
     const [head, ...tail] = headers;
-    const section = head.parentElement;
+    const section = dom.getParentElement(head);
     /* v8 ignore next 3 */
     if (!section) {
       throw new Error('Heading element is not contained in any parent element');
     }
-    const id = head.id || section.id;
+    const id = dom.getAttribute(head, 'id') || dom.getAttribute(section, 'id');
     const level = Number(head.tagName.slice(1));
     let i = tail.findIndex((s) => Number(s.tagName.slice(1)) <= level);
     i = i === -1 ? tail.length : i;
     return [
       {
-        headingHtml: htmlPurify.sanitize(head.innerHTML),
-        headingText: head.textContent?.trim().replaceAll(/\s+/gv, ' ') || '',
+        headingHtml: sanitizeHtml(dom.getInnerHtml(head)),
+        headingText: dom.getTextContent(head).trim().replaceAll(/\s+/gv, ' '),
         level,
         ...(href && id && { href: `${href}#${encodeURIComponent(id)}` }),
         ...(id && { id }),
@@ -459,7 +244,7 @@ export async function generateTocListElement({
 }
 
 export async function processTocHtml(
-  dom: JSDOM,
+  document: HtmlDocument,
   {
     manifestPath,
     tocTitle,
@@ -475,32 +260,44 @@ export async function processTocHtml(
     compose?: TocCompose;
     styleOptions?: Parameters<typeof getTocHtmlStyle>[0];
   },
-): Promise<JSDOM> {
-  const { document } = dom.window;
+): Promise<HtmlDocument> {
   if (
-    !document.querySelector(
-      'link[rel="publication"][type="application/ld+json"]',
+    !dom.findElement(
+      document,
+      (el) =>
+        el.tagName === 'link' &&
+        dom.hasAttributeKeyword(el, 'rel', 'publication') &&
+        dom.hasAttributeKeyword(el, 'type', 'application/ld+json'),
     )
   ) {
-    const l = document.createElement('link');
-    l.setAttribute('rel', 'publication');
-    l.setAttribute('type', 'application/ld+json');
-    l.setAttribute('href', encodeURI(upath.relative(distDir, manifestPath)));
-    document.head.append(l);
+    dom.appendChild(
+      dom.getHead(document),
+      dom.createElement('link', {
+        rel: 'publication',
+        type: 'application/ld+json',
+        href: encodeURI(upath.relative(distDir, manifestPath)),
+      }),
+    );
   }
 
-  const style = document.querySelector('style[data-vv-style]');
+  const style = dom.findElement(
+    document,
+    (el) => el.tagName === 'style' && dom.hasAttribute(el, 'data-vv-style'),
+  );
   if (style) {
     const textContent = getTocHtmlStyle(styleOptions);
     if (textContent) {
-      style.textContent = textContent;
+      dom.setTextContent(style, textContent);
     } else {
-      style.remove();
+      dom.removeElement(style);
     }
   }
 
-  const nav = document.querySelector('nav, [role="doc-toc"]');
-  if (nav && !nav.hasChildNodes()) {
+  const nav = dom.findElement(
+    document,
+    (el) => el.tagName === 'nav' || dom.getAttribute(el, 'role') === 'doc-toc',
+  );
+  if (nav && nav.childNodes.length === 0) {
     const composed = compose({ h })({
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       heading: h('h2', tocTitle) as Parameters<
@@ -513,9 +310,9 @@ export async function processTocHtml(
         transform,
       }),
     });
-    nav.innerHTML = toHtml(composed, { allowDangerousHtml: true });
+    dom.setInnerHtml(nav, toHtml(composed, { allowDangerousHtml: true }));
   }
-  return dom;
+  return document;
 }
 
 const getCoverHtmlStyle = ({
@@ -571,7 +368,7 @@ export function generateDefaultCoverHtml({
 
 // oxlint-disable-next-line require-await -- Keep the Promise return type for the await-based call sites
 export async function processCoverHtml(
-  dom: JSDOM,
+  document: HtmlDocument,
   {
     imageSrc,
     imageAlt,
@@ -584,32 +381,38 @@ export async function processCoverHtml(
     themeCss?: string;
     styleOptions?: Parameters<typeof getCoverHtmlStyle>[0];
   },
-): Promise<JSDOM> {
-  const { document } = dom.window;
-  const style = document.querySelector('style[data-vv-style]');
+): Promise<HtmlDocument> {
+  const style = dom.findElement(
+    document,
+    (el) => el.tagName === 'style' && dom.hasAttribute(el, 'data-vv-style'),
+  );
   if (style) {
     const coverStyle = getCoverHtmlStyle(styleOptions);
     const textContent = themeCss ? `\n${themeCss}${coverStyle}` : coverStyle;
     if (textContent) {
-      style.textContent = textContent;
+      dom.setTextContent(style, textContent);
     } else {
-      style.remove();
+      dom.removeElement(style);
     }
   }
 
-  const cover = document.querySelector('img[role="doc-cover"]');
-  if (cover && !cover.hasAttribute('src')) {
-    cover.setAttribute('src', encodeURI(imageSrc));
+  const cover = dom.findElement(
+    document,
+    (el) =>
+      el.tagName === 'img' && dom.getAttribute(el, 'role') === 'doc-cover',
+  );
+  if (cover && !dom.hasAttribute(cover, 'src')) {
+    dom.setAttribute(cover, 'src', encodeURI(imageSrc));
   }
-  if (cover && !cover.hasAttribute('alt')) {
-    cover.setAttribute('alt', imageAlt);
+  if (cover && !dom.hasAttribute(cover, 'alt')) {
+    dom.setAttribute(cover, 'alt', imageAlt);
   }
-  return dom;
+  return document;
 }
 
 // oxlint-disable-next-line require-await -- Keep the Promise return type for the await-based call sites
 export async function processManuscriptHtml(
-  dom: JSDOM,
+  document: HtmlDocument,
   {
     title,
     style,
@@ -621,68 +424,74 @@ export async function processManuscriptHtml(
     contentType?: 'text/html' | 'application/xhtml+xml';
     language?: string | null;
   },
-): Promise<JSDOM> {
-  const { document } = dom.window;
+): Promise<HtmlDocument> {
   if (title) {
-    if (!document.querySelector('title')) {
-      const t = document.createElement('title');
-      document.head.append(t);
-    }
-    document.title = title;
+    dom.setTitle(document, title);
   }
   for (const s of style ?? []) {
-    const l = document.createElement('link');
-    l.setAttribute('rel', 'stylesheet');
-    l.setAttribute('type', 'text/css');
-    l.setAttribute('href', encodeURI(s));
-    document.head.append(l);
+    dom.appendChild(
+      dom.getHead(document),
+      dom.createElement('link', {
+        rel: 'stylesheet',
+        type: 'text/css',
+        href: encodeURI(s),
+      }),
+    );
   }
   if (language) {
+    const root = dom.getDocumentElement(document);
     if (contentType === 'application/xhtml+xml') {
-      if (!document.documentElement.getAttribute('xml:lang')) {
-        document.documentElement.setAttribute('lang', language);
-        document.documentElement.setAttribute('xml:lang', language);
+      if (!dom.getAttribute(root, 'xml:lang')) {
+        dom.setAttribute(root, 'lang', language);
+        dom.setAttribute(root, 'xml:lang', language);
       }
-    } else if (!document.documentElement.getAttribute('lang')) {
-      document.documentElement.setAttribute('lang', language);
+    } else if (!dom.getAttribute(root, 'lang')) {
+      dom.setAttribute(root, 'lang', language);
     }
   }
-  return dom;
+  return document;
+}
+
+export function findPublicationLinkElement(
+  document: HtmlDocument,
+): HtmlElement | undefined {
+  return dom.findElement(
+    document,
+    (el) =>
+      el.tagName === 'link' &&
+      dom.hasAttribute(el, 'href') &&
+      dom.hasAttributeKeyword(el, 'rel', 'publication'),
+  );
 }
 
 export async function fetchLinkedPublicationManifest({
-  dom,
+  document,
   resourceLoader,
   baseUrl,
 }: {
-  dom: JSDOM;
+  document: HtmlDocument;
   resourceLoader: ResourceLoader;
   baseUrl: string;
 }): Promise<{ manifest: PublicationManifest; manifestUrl: string } | null> {
-  const { document } = dom.window;
-
-  const linkEl = document.querySelector('link[href][rel="publication"]');
+  const linkEl = findPublicationLinkElement(document);
   if (!linkEl) {
     return null;
   }
-  const hrefAttr = linkEl.getAttribute('href');
-  /* v8 ignore next 3 */
-  if (hrefAttr === null) {
-    throw new Error('Publication manifest link has no href attribute');
-  }
-  const href = hrefAttr.trim();
+  const href = (dom.getAttribute(linkEl, 'href') ?? '').trim();
   let manifest: PublicationManifest;
   let manifestUrl = baseUrl;
   if (href.startsWith('#')) {
-    // oxlint-disable-next-line prefer-query-selector -- Match by raw id without CSS selector escaping
-    const scriptEl = document.getElementById(href.slice(1));
-    if (scriptEl?.getAttribute('type') !== 'application/ld+json') {
+    const scriptEl = dom.getElementById(document, href.slice(1));
+    if (
+      !scriptEl ||
+      !dom.hasAttributeKeyword(scriptEl, 'type', 'application/ld+json')
+    ) {
       return null;
     }
     Logger.debug(`Found embedded publication manifest: ${href}`);
     try {
       // oxlint-disable-next-line typescript/no-unsafe-assignment -- validated by assertPubManifestSchema below
-      manifest = JSON.parse(scriptEl.innerHTML);
+      manifest = JSON.parse(dom.getTextContent(scriptEl));
     } catch (error) {
       const thrownError = toError(error);
       throw new DetailError(
@@ -694,11 +503,8 @@ export async function fetchLinkedPublicationManifest({
     Logger.debug(`Found linked publication manifest: ${href}`);
     const url = new URL(href, baseUrl);
     manifestUrl = url.href;
-    const buffer = await resourceLoader.fetch(url.href);
-    if (!buffer) {
-      throw new Error(`Failed to fetch manifest JSON file: ${url.href}`);
-    }
-    const manifestJson = buffer.toString();
+    const { body } = await resourceLoader.fetch(url.href, document.url);
+    const manifestJson = body.toString('utf8');
     try {
       // oxlint-disable-next-line typescript/no-unsafe-assignment -- validated by assertPubManifestSchema below
       manifest = JSON.parse(manifestJson);
@@ -725,65 +531,41 @@ export async function fetchLinkedPublicationManifest({
 }
 
 export type TocResourceTreeItem = {
-  element: Element;
-  label: Element;
+  element: HtmlElement;
+  label: HtmlElement;
   children?: TocResourceTreeItem[];
 };
 export type TocResourceTreeRoot = {
-  element: Element;
-  heading?: Element;
+  element: HtmlElement;
+  heading?: HtmlElement;
   children: TocResourceTreeItem[];
 };
 
-export function parseTocDocument(dom: JSDOM): TocResourceTreeRoot | null {
-  const { document } = dom.window;
-
-  const docTocEl = document.querySelectorAll('[role="doc-toc"]');
-  if (docTocEl.length === 0) {
+export function parseTocDocument(
+  document: HtmlDocument,
+): TocResourceTreeRoot | null {
+  const tocRoot = dom.findElement(
+    document,
+    (el) => dom.getAttribute(el, 'role') === 'doc-toc',
+  );
+  if (!tocRoot) {
     return null;
   }
-  const tocRoot = docTocEl.item(0);
 
-  const parseTocItem = (element: Element): TocResourceTreeItem | null => {
-    if (element.tagName !== 'LI') {
+  const parseTocItem = (element: HtmlElement): TocResourceTreeItem | null => {
+    if (element.tagName !== 'li') {
       return null;
     }
-    const label = element.children.item(0);
-    const ol = element.children.item(1);
-    if (!label || (label.tagName !== 'A' && label.tagName !== 'SPAN')) {
+    const [label, ol] = dom.childElements(element);
+    if (!label || (label.tagName !== 'a' && label.tagName !== 'span')) {
       return null;
     }
-    if (!ol || ol.tagName !== 'OL') {
+    if (!ol || ol.tagName !== 'ol') {
       return { element, label };
     }
-    const children = Array.from(ol.children).reduce<
-      TocResourceTreeItem[] | null
-    >((acc, val) => {
-      if (!acc) {
-        return acc;
-      }
-      const res = parseTocItem(val);
-      if (!res) {
-        return null;
-      }
-      acc.push(res);
-      return acc;
-    }, []);
-    return (
-      children && {
-        element,
-        label,
-        children,
-      }
-    );
-  };
-
-  let heading: Element | undefined;
-  for (const child of Array.from(tocRoot.children)) {
-    if (child.tagName === 'OL') {
-      const children = Array.from(child.children).reduce<
-        TocResourceTreeItem[] | null
-      >((acc, val) => {
+    const children = dom
+      .childElements(ol)
+      .reduce<TocResourceTreeItem[] | null>((acc, val) => {
         if (!acc) {
           return acc;
         }
@@ -794,9 +576,34 @@ export function parseTocDocument(dom: JSDOM): TocResourceTreeRoot | null {
         acc.push(res);
         return acc;
       }, []);
+    return (
+      children && {
+        element,
+        label,
+        children,
+      }
+    );
+  };
+
+  let heading: HtmlElement | undefined;
+  for (const child of dom.childElements(tocRoot)) {
+    if (child.tagName === 'ol') {
+      const children = dom
+        .childElements(child)
+        .reduce<TocResourceTreeItem[] | null>((acc, val) => {
+          if (!acc) {
+            return acc;
+          }
+          const res = parseTocItem(val);
+          if (!res) {
+            return null;
+          }
+          acc.push(res);
+          return acc;
+        }, []);
       return children && { element: tocRoot, heading, children };
     } else if (
-      ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HGROUP'].includes(child.tagName)
+      ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hgroup'].includes(child.tagName)
     ) {
       heading = child;
     } else {
@@ -807,43 +614,43 @@ export function parseTocDocument(dom: JSDOM): TocResourceTreeRoot | null {
 }
 
 export type PageListResourceTreeItem = {
-  element: Element;
+  element: HtmlElement;
 };
 export type PageListResourceTreeRoot = {
-  element: Element;
-  heading?: Element;
+  element: HtmlElement;
+  heading?: HtmlElement;
   children: PageListResourceTreeItem[];
 };
 
 export function parsePageListDocument(
-  dom: JSDOM,
+  document: HtmlDocument,
 ): PageListResourceTreeRoot | null {
-  const { document } = dom.window;
-
-  const docPageListEl = document.querySelectorAll('[role="doc-pagelist"]');
-  if (docPageListEl.length === 0) {
+  const pageListRoot = dom.findElement(
+    document,
+    (el) => dom.getAttribute(el, 'role') === 'doc-pagelist',
+  );
+  if (!pageListRoot) {
     return null;
   }
-  const pageListRoot = docPageListEl.item(0);
 
-  let heading: Element | undefined;
-  for (const child of Array.from(pageListRoot.children)) {
-    if (child.tagName === 'OL') {
-      const children = Array.from(child.children).reduce<
-        PageListResourceTreeItem[] | null
-      >((acc, element) => {
-        if (!acc) {
+  let heading: HtmlElement | undefined;
+  for (const child of dom.childElements(pageListRoot)) {
+    if (child.tagName === 'ol') {
+      const children = dom
+        .childElements(child)
+        .reduce<PageListResourceTreeItem[] | null>((acc, element) => {
+          if (!acc) {
+            return acc;
+          }
+          if (element.tagName !== 'li') {
+            return null;
+          }
+          acc.push({ element });
           return acc;
-        }
-        if (element.tagName !== 'LI') {
-          return null;
-        }
-        acc.push({ element });
-        return acc;
-      }, []);
+        }, []);
       return children && { element: pageListRoot, heading, children };
     } else if (
-      ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HGROUP'].includes(child.tagName)
+      ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hgroup'].includes(child.tagName)
     ) {
       heading = child;
     } else {

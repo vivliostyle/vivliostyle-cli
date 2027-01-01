@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-import type { JSDOM } from '@vivliostyle/jsdom';
 import archiver from 'archiver';
 import { lookup as lookupLanguage } from 'bcp-47-match';
 import XMLBuilder from 'fast-xml-builder';
@@ -10,7 +9,6 @@ import GithubSlugger from 'github-slugger';
 import { lookup as mime } from 'mime-types';
 import upath from 'upath';
 import { v4 as uuid } from 'uuid';
-import serializeToXml from 'w3c-xmlserializer';
 
 import {
   EPUB_CONTAINER_XML,
@@ -19,16 +17,18 @@ import {
   EPUB_LANDMARKS_TOC_ENTRY,
   EPUB_NS,
   TOC_TITLE,
-  XML_DECLARATION,
 } from '../constants.js';
 import { Logger } from '../logger.js';
+import * as dom from '../processor/dom.js';
+import type { HtmlDocument } from '../processor/dom.js';
 import {
   type PageListResourceTreeRoot,
   type TocResourceTreeRoot,
-  getJsdomFromUrlOrFile,
+  findPublicationLinkElement,
   parsePageListDocument,
   parseTocDocument,
 } from '../processor/html.js';
+import { loadDocument } from '../processor/resource-loader.js';
 import type {
   Contributor,
   LocalizableStringObject,
@@ -300,22 +300,24 @@ export async function exportEpub({
   }
 
   // Process ToC document
-  const { document: entryDocument } = processResult[tocHtml].dom.window;
+  const { document: entryDocument } = processResult[tocHtml];
   const docLanguages = [manifest.inLanguage]
     .flat()
     // oxlint-disable-next-line prefer-native-coercion-functions -- The type predicate narrows the result to string[]
     .filter((v): v is string => Boolean(v));
   if (docLanguages.length === 0) {
-    docLanguages.push(entryDocument.documentElement.lang || 'en');
+    docLanguages.push(
+      dom.getAttribute(dom.getDocumentElement(entryDocument), 'lang') || 'en',
+    );
   }
   const docTitle =
     normalizeLocalizableString(manifest.name, docLanguages) ||
-    entryDocument.title;
+    dom.getTitle(entryDocument);
   if (!docTitle) {
     throw new Error('EPUB must have a title of one or more characters');
   }
   await processTocDocument({
-    dom: processResult[tocHtml].dom,
+    document: entryDocument,
     target: tocHtml,
     contextDir,
     readingOrder,
@@ -327,7 +329,7 @@ export async function exportEpub({
   const pageListHtml = pageListResource?.url || entryHtmlRelPath;
   if (pageListHtml && pageListHtml in processResult) {
     await processPagelistDocument({
-      dom: processResult[pageListHtml].dom,
+      document: processResult[pageListHtml].document,
       target: pageListHtml,
       contextDir,
     });
@@ -367,9 +369,12 @@ export async function exportEpub({
   await compressEpub({ target, sourceDir: tmpDir });
 }
 
-async function writeAsXhtml(dom: JSDOM, absPath: string) {
-  const xhtml = `${XML_DECLARATION}\n${serializeToXml(dom.window.document)}`;
-  await fs.promises.writeFile(changeExtname(absPath, '.xhtml'), xhtml, 'utf8');
+async function writeAsXhtml(document: HtmlDocument, absPath: string) {
+  await fs.promises.writeFile(
+    changeExtname(absPath, '.xhtml'),
+    dom.serializeXhtml(document),
+    'utf8',
+  );
 }
 
 async function transpileHtmlToXhtml({
@@ -379,91 +384,89 @@ async function transpileHtmlToXhtml({
   target: string;
   contextDir: string;
 }): Promise<{
-  dom: JSDOM;
+  document: HtmlDocument;
   hasMathmlContent: boolean;
   hasRemoteResources: boolean;
   hasScriptedContent: boolean;
   hasSvgContent: boolean;
 }> {
   const absPath = upath.join(contextDir, target);
-  const dom = await getJsdomFromUrlOrFile({ src: absPath });
-  const { document } = dom.window;
+  const document = await loadDocument(absPath);
+  const root = dom.getDocumentElement(document);
   // `xmlns` will be supplied in later serialization process
-  document.documentElement.removeAttribute('xmlns');
-  document.documentElement.setAttribute('xmlns:epub', EPUB_NS);
+  dom.removeAttribute(root, 'xmlns');
+  dom.setAttribute(root, 'xmlns:epub', EPUB_NS);
 
-  document.querySelectorAll('a[href]').forEach((el) => {
-    const hrefAttr = el.getAttribute('href');
-    if (hrefAttr === null) {
-      return;
+  for (const el of dom.findAllElements(document, (v) => v.tagName === 'a')) {
+    const href = dom.getAttribute(el, 'href');
+    if (href !== undefined) {
+      dom.setAttribute(
+        el,
+        'href',
+        getRelativeHref(decodeURI(href), target, target),
+      );
     }
-    const href = decodeURI(hrefAttr);
-    el.setAttribute('href', getRelativeHref(href, target, target));
-  });
+  }
 
-  await writeAsXhtml(dom, absPath);
+  await writeAsXhtml(document, absPath);
   await fs.promises.unlink(absPath);
+  const hasElement = (...tagNames: string[]) =>
+    dom.findElement(document, (el) => tagNames.includes(el.tagName)) !==
+    undefined;
   return {
-    dom,
+    document,
     // FIXME: Yes, I recognize this implementation is inadequate.
-    hasMathmlContent: !!document.querySelector('math'),
-    hasRemoteResources: !!document.querySelector(
-      '[src^="http://"], [src^="https://"]',
-    ),
-    hasScriptedContent: !!document.querySelector('script, form'),
-    hasSvgContent: !!document.querySelector('svg'),
+    hasMathmlContent: hasElement('math'),
+    hasRemoteResources:
+      dom.findElement(document, (el) =>
+        /^https?:\/\//v.test(dom.getAttribute(el, 'src') ?? ''),
+      ) !== undefined,
+    hasScriptedContent: hasElement('script', 'form'),
+    hasSvgContent: hasElement('svg'),
   };
 }
 
-function replaceWithNavElement(dom: JSDOM, el: Element) {
-  const nav = dom.window.document.createElement('nav');
-  while (el.firstChild) {
-    nav.append(el.firstChild);
-  }
-  for (let i = 0; i < el.attributes.length; i++) {
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- cloning an Attr node yields an Attr
-    nav.attributes.setNamedItem(el.attributes[i].cloneNode() as Attr);
-  }
-  el.parentNode?.replaceChild(nav, el);
-  return nav;
-}
-
 async function processTocDocument({
-  dom,
+  document,
   target,
   contextDir,
   readingOrder,
   docLanguages,
   landmarks,
 }: {
-  dom: JSDOM;
+  document: HtmlDocument;
   target: string;
   contextDir: string;
   readingOrder: PublicationLinks[];
   docLanguages: string[];
   landmarks: LandmarkEntry[];
 }): Promise<{ tocResourceTree: TocResourceTreeRoot | null }> {
-  const { document } = dom.window;
-
   let tocResourceTree: TocResourceTreeRoot | null = null;
-  if (!document.querySelector('nav[epub:type]')) {
-    tocResourceTree = parseTocDocument(dom);
+  if (
+    !dom.findElement(
+      document,
+      (el) => el.tagName === 'nav' && dom.hasAttribute(el, 'epub:type'),
+    )
+  ) {
+    tocResourceTree = parseTocDocument(document);
     if (tocResourceTree) {
-      const nav = replaceWithNavElement(dom, tocResourceTree.element);
-      nav.setAttribute('id', TOC_ID);
-      nav.setAttribute('epub:type', 'toc');
+      const nav = dom.renameElement(tocResourceTree.element, 'nav');
+      dom.setAttribute(nav, 'id', TOC_ID);
+      dom.setAttribute(nav, 'epub:type', 'toc');
     } else {
       Logger.debug(`Generating toc nav element: ${target}`);
 
-      const nav = document.createElement('nav');
-      nav.setAttribute('id', TOC_ID);
-      nav.setAttribute('role', 'doc-toc');
-      nav.setAttribute('epub:type', 'toc');
-      nav.setAttribute('hidden', '');
-      const h2 = document.createElement('h2');
-      h2.textContent = TOC_TITLE;
-      nav.append(h2);
-      const ol = document.createElement('ol');
+      const ol = dom.createElement('ol');
+      const nav = dom.createElement(
+        'nav',
+        {
+          id: TOC_ID,
+          role: 'doc-toc',
+          'epub:type': 'toc',
+          hidden: '',
+        },
+        [dom.createElement('h2', {}, [TOC_TITLE]), ol],
+      );
       tocResourceTree = {
         element: nav,
         children: [],
@@ -472,47 +475,51 @@ async function processTocDocument({
       for (const content of readingOrder) {
         let name = normalizeLocalizableString(content.name, docLanguages);
         if (!name) {
-          const contentDom = await getJsdomFromUrlOrFile({
-            src: upath.join(contextDir, changeExtname(content.url, '.xhtml')),
-          });
-          name = contentDom.window.document.title;
+          const contentDocument = await loadDocument(
+            upath.join(contextDir, changeExtname(content.url, '.xhtml')),
+          );
+          name = dom.getTitle(contentDocument);
         }
-        const li = document.createElement('li');
-        const a = document.createElement('a');
-        a.textContent = name;
-        a.href = getRelativeHref(content.url, '', target);
-        li.append(a);
-        ol.append(li);
+        const a = dom.createElement(
+          'a',
+          { href: getRelativeHref(content.url, '', target) },
+          [name],
+        );
+        const li = dom.createElement('li', {}, [a]);
+        dom.appendChild(ol, li);
         tocResourceTree.children.push({ element: li, label: a });
       }
 
-      nav.append(ol);
-      document.body.append(nav);
-      Logger.debug('Generated toc nav element', nav.outerHTML);
+      dom.appendChild(dom.getBody(document), nav);
+      Logger.debug(`Generated toc nav element: ${target}`);
     }
 
     if (landmarks.length > 0) {
       Logger.debug(`Generating landmark nav element: ${target}`);
-      const nav = document.createElement('nav');
-      nav.setAttribute('epub:type', 'landmarks');
-      nav.setAttribute('id', LANDMARKS_ID);
-      nav.setAttribute('hidden', '');
-      const h2 = document.createElement('h2');
-      h2.textContent = EPUB_LANDMARKS_TITLE;
-      nav.append(h2);
-      const ol = document.createElement('ol');
-      for (const { type, href, text } of landmarks) {
-        const li = document.createElement('li');
-        const a = document.createElement('a');
-        a.setAttribute('epub:type', type);
-        a.setAttribute('href', getRelativeHref(href, '', target));
-        a.text = text;
-        li.append(a);
-        ol.append(li);
-      }
-      nav.append(ol);
-      document.body.append(nav);
-      Logger.debug('Generated landmark nav element', nav.outerHTML);
+      const nav = dom.createElement(
+        'nav',
+        { 'epub:type': 'landmarks', id: LANDMARKS_ID, hidden: '' },
+        [
+          dom.createElement('h2', {}, [EPUB_LANDMARKS_TITLE]),
+          dom.createElement(
+            'ol',
+            {},
+            landmarks.map(({ type, href, text }) =>
+              dom.createElement('li', {}, [
+                dom.createElement(
+                  'a',
+                  {
+                    'epub:type': type,
+                    href: getRelativeHref(href, '', target),
+                  },
+                  [text],
+                ),
+              ]),
+            ),
+          ),
+        ],
+      );
+      dom.appendChild(dom.getBody(document), nav);
     }
   }
 
@@ -520,49 +527,44 @@ async function processTocDocument({
   // When converting to EPUB, HTML files are converted to XHTML files
   // and no longer conform to Web publication, so we need to
   // explicitly remove the publication manifest.
-  const publicationLinkEl = document.querySelector(
-    'link[href][rel="publication"]',
-  );
+  const publicationLinkEl = findPublicationLinkElement(document);
   if (publicationLinkEl) {
-    const hrefAttr = publicationLinkEl.getAttribute('href');
-    /* v8 ignore next 3 */
-    if (hrefAttr === null) {
-      throw new Error('Expected publication link element to have href');
-    }
-    const href = hrefAttr.trim();
+    const href = (dom.getAttribute(publicationLinkEl, 'href') ?? '').trim();
     if (href.startsWith('#')) {
-      // oxlint-disable-next-line prefer-query-selector -- Match by raw id without CSS selector escaping
-      const scriptEl = document.getElementById(href.slice(1));
-      if (scriptEl?.getAttribute('type') === 'application/ld+json') {
-        scriptEl.remove();
+      const scriptEl = dom.getElementById(document, href.slice(1));
+      if (
+        scriptEl &&
+        dom.hasAttributeKeyword(scriptEl, 'type', 'application/ld+json')
+      ) {
+        dom.removeElement(scriptEl);
       }
     }
-    publicationLinkEl.remove();
+    dom.removeElement(publicationLinkEl);
   }
 
   const absPath = upath.join(contextDir, target);
-  await writeAsXhtml(dom, absPath);
+  await writeAsXhtml(document, absPath);
   return { tocResourceTree };
 }
 
 async function processPagelistDocument({
-  dom,
+  document,
   target,
   contextDir,
 }: {
-  dom: JSDOM;
+  document: HtmlDocument;
   target: string;
   contextDir: string;
 }): Promise<{ pageListResourceTree: PageListResourceTreeRoot | null }> {
-  const pageListResourceTree = parsePageListDocument(dom);
+  const pageListResourceTree = parsePageListDocument(document);
   if (pageListResourceTree) {
-    const nav = replaceWithNavElement(dom, pageListResourceTree.element);
-    nav.setAttribute('id', PAGELIST_ID);
-    nav.setAttribute('epub:type', 'page-list');
+    const nav = dom.renameElement(pageListResourceTree.element, 'nav');
+    dom.setAttribute(nav, 'id', PAGELIST_ID);
+    dom.setAttribute(nav, 'epub:type', 'page-list');
   }
 
   const absPath = upath.join(contextDir, target);
-  await writeAsXhtml(dom, absPath);
+  await writeAsXhtml(document, absPath);
   return { pageListResourceTree };
 }
 
