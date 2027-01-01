@@ -202,14 +202,17 @@ it('customize cover page', async () => {
   ).toBe('back cover');
 });
 
-it('applies root themes to a generated cover', async () => {
+it('applies the page size of root themes to a generated cover', async () => {
   vol.fromJSON({
     '/work/foo.md': '',
     '/work/arch.jpg': '',
     '/work/template.html':
       '<html><head></head><body><img role="doc-cover" /></body></html>',
-    '/work/root.css': '',
-    '/work/cover.css': '',
+    '/work/root.css':
+      '@import "page.css"; @page :first { counter-reset: page 10; } img { border: 1px solid; }',
+    '/work/page.css':
+      ':root { writing-mode: vertical-rl; } @page { size: A5; margin: 20mm; }',
+    '/work/cover.css': '@page { size: A4; }',
   });
   const getCovers = async (config: Partial<BuildTask>) => {
     const resolved = await getTaskConfig(['build'], '/work', {
@@ -227,11 +230,11 @@ it('applies root themes to a generated cover', async () => {
           assert(content);
           const { document } = new JSDOM(content).window;
           return {
+            content,
             links: [...document.querySelectorAll('link[rel="stylesheet"]')].map(
               (el) => el.getAttribute('href'),
             ),
             style: document.querySelector('style[data-vv-style]')?.textContent,
-            lastElement: document.head.lastElementChild?.localName,
           };
         }),
     );
@@ -239,19 +242,8 @@ it('applies root themes to a generated cover', async () => {
 
   // The cover added by the `cover` option
   const [implicit] = await getCovers({ theme: 'root.css' });
-  expect(implicit.links).toEqual(['root.css']);
-  expect(implicit.style).toMatch(/@page \{[^@]*margin: 0 !important;/v);
-  // Must override `!important` declarations in the themes
-  expect(implicit.lastElement).toBe('style');
-  expect(implicit.style).toMatch(/@page :first \{[^\}]*margin: 0 !important;/v);
-  expect(implicit.style).toMatch(
-    /body::before,[^\{\}]*\{\s*content: none !important;/v,
-  );
-  expect(implicit.style).toMatch(
-    /:root, body \{[^\}]*overflow: visible !important;/v,
-  );
-  // Nested at-rules in `@page` are errors in EPUBCheck
-  expect(implicit.style).not.toMatch(/@page \{[^\}]*@/v);
+  expect(await formatHtml(implicit.content)).toMatchSnapshot('cover.html');
+  expect(implicit.links).toEqual([]);
 
   // Covers in the entry list
   const [generated, themed, unthemed, template] = await getCovers({
@@ -264,17 +256,17 @@ it('applies root themes to a generated cover', async () => {
       'foo.md',
     ],
   });
-  expect(generated.links).toEqual(['root.css']);
-  expect(generated.style).toContain('break-before: left !important;');
+  expect(generated.links).toEqual([]);
+  expect(generated.style).toContain('size: A5');
+  expect(generated.style).toContain('break-before: left;');
   expect(themed.links).toEqual(['cover.css']);
-  expect(themed.lastElement).toBe('link');
-  expect(themed.style).not.toContain('!important');
+  expect(themed.style).not.toContain('size:');
   expect(unthemed.links).toEqual([]);
-  expect(unthemed.style).not.toContain('!important');
+  expect(unthemed.style).not.toContain('size:');
   expect(template.links).toEqual([]);
 
   // No root themes
   const [noTheme] = await getCovers({});
   expect(noTheme.links).toEqual([]);
-  expect(noTheme.style).not.toContain('!important');
+  expect(noTheme.style).not.toContain('size:');
 });

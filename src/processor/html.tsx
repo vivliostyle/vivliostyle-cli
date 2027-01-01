@@ -518,92 +518,6 @@ export async function processTocHtml(
   return dom;
 }
 
-/** Resets shared by the page, the root and the body of a generated cover. */
-const COVER_BOX_RESET = `
-  width: auto !important;
-  height: auto !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: none !important;
-  border-radius: 0 !important;
-  outline: none !important;
-  box-shadow: none !important;
-  background: none !important;
-  overflow: visible !important;
-  clip-path: none !important;
-  mask: none !important;
-  opacity: 1 !important;
-  filter: none !important;
-  mix-blend-mode: normal !important;
-  transform: none !important;
-  translate: none !important;
-  rotate: none !important;
-  scale: none !important;
-  zoom: 1 !important;`.slice(1);
-
-/**
- * Styles of a generated cover that inherits the root themes. The themes are
- * applied only for their page size, so everything else that would affect the
- * layout of the cover image is reset.
- *
- * - This style must come after the stylesheets of the themes. The `@page` rule
- *   is repeated for the page pseudo-classes so that it also overrides
- *   `!important` declarations in rules such as `@page :first`.
- * - `:root` and `body` are not reset with `all`, because their `page` and
- *   `writing-mode` determine the page counters and the page progression.
- * - `visibility: hidden` in the page context is inherited by the page-margin
- *   boxes, and hides page numbers and running heads. Resetting each margin box
- *   would require nested at-rules, which EPUBCheck reports as errors.
- */
-const getThemedCoverHtmlStyle = ({
-  pageBreakBefore,
-}: {
-  pageBreakBefore?: 'recto' | 'verso' | 'left' | 'right';
-}) => `
-:root {
-  break-before: ${pageBreakBefore ?? 'auto'} !important;
-}
-:root, body {
-  display: block !important;
-  position: static !important;
-  float: none !important;
-  min-width: 0 !important;
-  min-height: 0 !important;
-  max-width: none !important;
-  max-height: none !important;
-  columns: auto !important;
-  contain: none !important;
-${COVER_BOX_RESET}
-}
-body {
-  break-before: auto !important;
-  break-after: auto !important;
-}
-[aria-label="Cover"], [role="doc-cover"] {
-  all: initial !important;
-  display: block !important;
-  visibility: visible !important;
-}
-:root::before, :root::after,
-body::before, body::after,
-[aria-label="Cover"]::before, [aria-label="Cover"]::after {
-  content: none !important;
-}
-[role="doc-cover"] {
-  width: 100vw !important;
-  height: 100vh !important;
-  object-fit: contain !important;
-}
-${['', ' :first', ' :left', ' :right']
-  .map(
-    (pseudoClass) => `@page${pseudoClass} {
-${COVER_BOX_RESET}
-  visibility: hidden !important;
-}`,
-  )
-  .join('\n')}
-`;
-
 const getCoverHtmlStyle = ({
   pageBreakBefore,
 }: {
@@ -661,27 +575,23 @@ export async function processCoverHtml(
   {
     imageSrc,
     imageAlt,
-    inheritsRootThemes = false,
+    themeCss,
     styleOptions = {},
   }: {
     imageSrc: string;
     imageAlt: string;
-    inheritsRootThemes?: boolean;
+    /** Declarations extracted from the themes, which precede the cover style */
+    themeCss?: string;
     styleOptions?: Parameters<typeof getCoverHtmlStyle>[0];
   },
 ): Promise<JSDOM> {
   const { document } = dom.window;
   const style = document.querySelector('style[data-vv-style]');
   if (style) {
-    const textContent = inheritsRootThemes
-      ? getThemedCoverHtmlStyle(styleOptions)
-      : getCoverHtmlStyle(styleOptions);
+    const coverStyle = getCoverHtmlStyle(styleOptions);
+    const textContent = themeCss ? `\n${themeCss}${coverStyle}` : coverStyle;
     if (textContent) {
       style.textContent = textContent;
-      if (inheritsRootThemes) {
-        // Place the style after the stylesheets of the themes to override them
-        document.head.append(style);
-      }
     } else {
       style.remove();
     }

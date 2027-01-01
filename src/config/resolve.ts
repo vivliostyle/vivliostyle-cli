@@ -169,10 +169,10 @@ export interface CoverEntry {
   coverImageAlt: string;
   pageBreakBefore?: 'left' | 'right' | 'recto' | 'verso';
   /**
-   * Whether `themes` are the root themes, which are applied to a generated
-   * cover only to give it the same page size as the other pages.
+   * Whether `themes` are the root themes, from which a generated cover takes
+   * only the page size and the page progression.
    */
-  inheritsRootThemes?: boolean;
+  inheritsPageSize?: boolean;
 }
 
 export type ParsedEntry = ManuscriptEntry | ContentsEntry | CoverEntry;
@@ -1675,7 +1675,7 @@ function resolveComposedProjectConfig({
         ? upath.resolve(workspaceDir, entry.output)
         : inputInfo && getTargetPath(inputInfo);
       // A cover with a template doesn't inherit rootThemes
-      const inheritsRootThemes =
+      const inheritsPageSize =
         !entry.theme && !inputInfo && rootThemes.length > 0;
       const themes = entry.theme
         ? [entry.theme].flat().map((theme) =>
@@ -1686,7 +1686,7 @@ function resolveComposedProjectConfig({
               themesDir,
             }),
           )
-        : (metadata?.themes ?? (inheritsRootThemes ? [...rootThemes] : []));
+        : (metadata?.themes ?? (inheritsPageSize ? [...rootThemes] : []));
       themes.forEach((t) => {
         themeIndexes.add(t);
       });
@@ -1720,7 +1720,7 @@ function resolveComposedProjectConfig({
         coverImageSrc,
         coverImageAlt: entry.imageAlt || cover?.name || COVER_HTML_IMAGE_ALT,
         pageBreakBefore: entry.pageBreakBefore,
-        ...(inheritsRootThemes && { inheritsRootThemes }),
+        ...(inheritsPageSize && { inheritsPageSize }),
         ...('type' in template && { template }),
       };
       return parsedEntry;
@@ -1791,7 +1791,7 @@ function resolveComposedProjectConfig({
       themes: [...rootThemes],
       coverImageSrc,
       coverImageAlt: cover.name,
-      ...(rootThemes.length > 0 && { inheritsRootThemes: true }),
+      ...(rootThemes.length > 0 && { inheritsPageSize: true }),
     });
   }
 

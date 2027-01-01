@@ -22,6 +22,7 @@ import { Logger } from '../src/logger.js';
 import {
   clearPostcssConfigCache,
   collectCssPackageImports,
+  extractThemePageSizeCss,
   loadPostcssConfig,
   parseBareImportSpecifier,
   resolveLocalStyleFile,
@@ -1248,5 +1249,231 @@ describe('validateThemeCssDependencies', () => {
         postcss: projectDir,
       }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('extractThemePageSizeCss', () => {
+  const extract = (
+    themes: ParsedTheme[],
+    options: Partial<Parameters<typeof extractThemePageSizeCss>[0]> = {},
+  ) =>
+    extractThemePageSizeCss({
+      themes,
+      entryContextDir: projectDir,
+      workspaceDir: abs('.vivliostyle'),
+      themesDir: abs('.vivliostyle/themes'),
+      postcss: UseTemporaryServerRoot,
+      proxy: undefined,
+      ...options,
+    });
+  const fileTheme = (rel: string): ParsedTheme => ({
+    type: 'file',
+    name: rel,
+    source: abs(rel),
+    location: abs(upath.join('.vivliostyle', rel)),
+  });
+  const minify = (css: string) =>
+    css
+      .replaceAll(/\s+/gv, ' ')
+      .replaceAll(/ ?([\{\};]) ?/gv, '$1')
+      .replaceAll(';}', '}')
+      .trim();
+
+  it('keeps only the declarations related to the page size', async () => {
+    writeFiles({
+      'theme.css': `
+        @charset "utf-8";
+        /* comment */
+        @font-face { font-family: f; src: url(f.woff); }
+        :root {
+          --size: 30em 45em;
+          --icon: url(icon.png);
+          color: red;
+          font-size: 9pt;
+          line-height: 1.5;
+          -epub-writing-mode: vertical-rl;
+          WRITING-MODE: vertical-rl !important;
+        }
+        h1 { margin: 1em; }
+        @page {
+          size: var(--size);
+          margin: 20mm !important;
+          marks: crop;
+          bleed: 3mm;
+          @bottom-center { --x: 1; content: counter(page); }
+        }
+        @page :first { counter-reset: page 10; }
+        @page sec { size: A5; }
+        section {
+          page: sec;
+          & h1 { page: auto; color: red; }
+          @media print { direction: rtl; color: red; }
+        }
+        @media screen { h1 { color: red; } }
+        @media print { @supports (size: A5) { @page { size: A5; } } }`,
+    });
+    expect(minify(await extract([fileTheme('theme.css')]))).toBe(
+      minify(`
+        :root {
+          --size: 30em 45em;
+          font-size: 9pt;
+          line-height: 1.5;
+          -epub-writing-mode: vertical-rl;
+          WRITING-MODE: vertical-rl !important
+        }
+        @page { size: var(--size); marks: crop; bleed: 3mm }
+        @page sec { size: A5 }
+        section {
+          page: sec;
+          & h1 { page: auto }
+          @media print { direction: rtl }
+        }
+        @media print { @supports (size: A5) { @page { size: A5 } } }`),
+    );
+  });
+
+  it('keeps the order of the cascade layers', async () => {
+    writeFiles({
+      'theme.css': `
+        @layer reset, base;
+        @layer theme { h1 { color: red; } }
+        @layer { h1 { color: red; } }
+        @layer late { @page { size: A4; } }
+        @layer theme { @page { size: A5; } }`,
+    });
+    expect(minify(await extract([fileTheme('theme.css')]))).toBe(
+      minify(`
+        @layer reset, base;
+        @layer theme;
+        @layer late { @page { size: A4 } }
+        @layer theme { @page { size: A5 } }`),
+    );
+  });
+
+  it('inlines imported stylesheets with their conditions', async () => {
+    writeFiles({
+      'theme.css': `
+        @import url('https://example.com/font.css');
+        @import '/root.css';
+        @import 'missing.css';
+        @import 'css/a.css';
+        @import url(css/b.css) layer(b) supports(display: grid) print and (color);
+        @import 'theme-base/page' layer;
+        @import 'css/b.css' screen, print;
+        :root { --size: A5; }`,
+      // Circular imports are ignored
+      'css/a.css': "@import '../theme.css'; @import './c.css'; a { page: a; }",
+      'css/b.css': '@page b { size: A4; margin: 0; }',
+      'css/c.css': '@page c { size: A6; }',
+      'node_modules/theme-base/package.json': JSON.stringify({
+        name: 'theme-base',
+        exports: { './page': './src/page.css' },
+      }),
+      'node_modules/theme-base/src/page.css': '@page { size: var(--size); }',
+    });
+    expect(minify(await extract([fileTheme('theme.css')]))).toBe(
+      minify(`
+        @page c { size: A6 }
+        a { page: a }
+        @media print and (color) {
+          @supports (display: grid) { @layer b { @page b { size: A4 } } }
+        }
+        @layer { @page { size: var(--size) } }
+        @media screen, print { @page b { size: A4 } }
+        :root { --size: A5 }`),
+    );
+  });
+
+  it('concatenates file and package themes in order', async () => {
+    writeFiles({
+      '.vivliostyle/themes/node_modules/theme-a/package.json': JSON.stringify({
+        name: 'theme-a',
+        style: 'theme.css',
+      }),
+      '.vivliostyle/themes/node_modules/theme-a/theme.css':
+        '@page { size: A4; }',
+      '.vivliostyle/themes/node_modules/theme-a/extra.css':
+        '@page { size: A6; }',
+      'empty.css': 'h1 { color: red; }',
+      'theme.css': '@page { size: A5; }',
+    });
+    const packageTheme: ParsedTheme = {
+      type: 'package',
+      name: 'theme-a',
+      specifier: 'theme-a',
+      location: abs('.vivliostyle/themes/node_modules/theme-a'),
+      registry: true,
+    };
+    expect(
+      minify(
+        await extract([
+          packageTheme,
+          fileTheme('empty.css'),
+          fileTheme('theme.css'),
+          { ...packageTheme, importPath: ['extra.css'] },
+        ]),
+      ),
+    ).toBe('@page{size: A4}@page{size: A5}@page{size: A6}');
+  });
+
+  it('applies the PostCSS config of the project before the extraction', async () => {
+    writeFiles({ 'theme.css': '@page { paper: A5; }' });
+    const css = await extract([fileTheme('theme.css')], {
+      postcss: {
+        plugins: [
+          {
+            postcssPlugin: 'test',
+            Declaration: {
+              paper(decl) {
+                decl.prop = 'size';
+              },
+            },
+          },
+        ],
+      },
+    });
+    expect(minify(css)).toBe('@page{size: A5}');
+  });
+
+  it('escapes the end tag of the style element', async () => {
+    writeFiles({ 'theme.css': ':root { --x: "</style><script>"; }' });
+    const css = await extract([fileTheme('theme.css')]);
+    expect(css).toContain('--x:');
+    expect(css).not.toContain('</style');
+  });
+
+  it('skips a broken stylesheet', async () => {
+    writeFiles({ 'broken.css': '@page {', 'theme.css': '@page { size: A5; }' });
+    expect(
+      minify(await extract([fileTheme('broken.css'), fileTheme('theme.css')])),
+    ).toBe('@page{size: A5}');
+  });
+
+  it('fetches a theme specified with a URL', async () => {
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    });
+    vi.stubEnv('HTTP_PROXY', '');
+    const theme: ParsedTheme = {
+      type: 'uri',
+      name: 'theme.css',
+      location: 'https://example.com/theme.css',
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    vi.stubGlobal('fetch', fetch);
+    const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
+
+    fetch.mockResolvedValueOnce(
+      new Response("@import 'a.css'; @page { size: A5; margin: 0; }"),
+    );
+    expect(minify(await extract([theme]))).toBe('@page{size: A5}');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][0]).toBe(theme.location);
+    expect(warn).not.toHaveBeenCalled();
+
+    fetch.mockResolvedValueOnce(new Response('', { status: 404 }));
+    expect(await extract([theme])).toBe('');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(theme.location));
   });
 });

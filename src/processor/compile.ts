@@ -31,6 +31,7 @@ import {
 } from '../util.js';
 import {
   collectCssPackageImports,
+  extractThemePageSizeCss,
   type PostcssConfig,
   resolvePackageCssEntry,
   resolvePackageCssSubpath,
@@ -210,7 +211,9 @@ export async function prepareThemeDirectory(
 
 export async function transformManuscript(
   entry: ParsedEntry,
-  {
+  config: ResolvedTaskConfig & { viewerInput: WebPublicationManifestConfig },
+): Promise<string | undefined> {
+  const {
     entryContextDir,
     workspaceDir,
     viewerInput: { manifestPath },
@@ -219,8 +222,7 @@ export async function transformManuscript(
     language,
     vfmOptions,
     rootUrl,
-  }: ResolvedTaskConfig & { viewerInput: WebPublicationManifestConfig },
-): Promise<string | undefined> {
+  } = config;
   const source =
     isContentsEntry(entry) || isCoverEntry(entry)
       ? entry.template
@@ -229,10 +231,14 @@ export async function transformManuscript(
   let resourceLoader: ResourceLoader | undefined;
   let resourceUrl: string | undefined;
 
+  const inheritsPageSize = isCoverEntry(entry) && !!entry.inheritsPageSize;
+
   // calculate style path
-  const style = entry.themes.flatMap((theme) =>
-    locateThemePath(theme, upath.dirname(entry.target)),
-  );
+  const style = inheritsPageSize
+    ? []
+    : entry.themes.flatMap((theme) =>
+        locateThemePath(theme, upath.dirname(entry.target)),
+      );
 
   if (source?.type === 'file') {
     if (source.documentProcessor) {
@@ -358,7 +364,9 @@ export async function transformManuscript(
         coverEntry.coverImageSrc,
       ),
       imageAlt: coverEntry.coverImageAlt,
-      inheritsRootThemes: coverEntry.inheritsRootThemes,
+      themeCss: inheritsPageSize
+        ? await extractThemePageSizeCss({ ...config, themes: entry.themes })
+        : undefined,
       styleOptions: coverEntry,
     });
   }

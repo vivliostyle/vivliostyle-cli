@@ -46,7 +46,7 @@ Object {
     Object {
       "coverImageAlt": "Cover image alt",
       "coverImageSrc": "__WORKSPACE__/tests/fixtures/config/cover.png",
-      "inheritsRootThemes": true,
+      "inheritsPageSize": true,
       "rel": "cover",
       "target": "__WORKSPACE__/tests/fixtures/config/workspaceDir/mycover.html",
       "themes": Array [
@@ -259,7 +259,7 @@ Object {
     Object {
       "coverImageAlt": "Cover image alt",
       "coverImageSrc": "__WORKSPACE__/tests/fixtures/config/cover.png",
-      "inheritsRootThemes": true,
+      "inheritsPageSize": true,
       "rel": "cover",
       "target": "__WORKSPACE__/tests/fixtures/config/workspaceDir/mycover.html",
       "themes": Array [
