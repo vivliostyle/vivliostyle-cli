@@ -575,17 +575,21 @@ export async function processCoverHtml(
   {
     imageSrc,
     imageAlt,
+    themeCss,
     styleOptions = {},
   }: {
     imageSrc: string;
     imageAlt: string;
+    /** Declarations extracted from the themes, which precede the cover style */
+    themeCss?: string;
     styleOptions?: Parameters<typeof getCoverHtmlStyle>[0];
   },
 ): Promise<JSDOM> {
   const { document } = dom.window;
   const style = document.querySelector('style[data-vv-style]');
   if (style) {
-    const textContent = getCoverHtmlStyle(styleOptions);
+    const coverStyle = getCoverHtmlStyle(styleOptions);
+    const textContent = themeCss ? `\n${themeCss}${coverStyle}` : coverStyle;
     if (textContent) {
       style.textContent = textContent;
     } else {

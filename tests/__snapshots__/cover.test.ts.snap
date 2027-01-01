@@ -1,5 +1,38 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`applies the page size of root themes to a generated cover > cover.html 1`] = `
+"<!DOCTYPE html>
+<html
+  ><head
+    ><meta charset=\\"utf-8\\" /><title>Book title</title
+    ><style data-vv-style=\\"\\">
+      :root {
+        writing-mode: vertical-rl;
+      }
+      @page {
+        size: A5;
+      }
+
+      body {
+        margin: 0;
+      }
+      [role=\\"doc-cover\\"] {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        object-fit: contain;
+      }
+      @page {
+        margin: 0;
+      }
+    </style></head
+  ><body
+    ><section role=\\"region\\" aria-label=\\"Cover\\"
+      ><img role=\\"doc-cover\\" src=\\"arch.jpg\\" alt=\\"Cover image\\" /></section></body
+></html>
+"
+`;
+
 exports[`generateCoverHtml > cover.html 1`] = `
 "<!DOCTYPE html>
 <html lang=\\"ja\\"

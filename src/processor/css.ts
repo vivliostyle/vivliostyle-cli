@@ -11,8 +11,13 @@ import {
 } from 'semver';
 import upath from 'upath';
 
-import type { ParsedTheme, ResolvedTaskConfig } from '../config/resolve.js';
+import type {
+  ParsedTheme,
+  ResolvedTaskConfig,
+  UriTheme,
+} from '../config/resolve.js';
 import { Logger } from '../logger.js';
+import { createFetch } from '../npm.js';
 import {
   DetailError,
   findOwnPackageDir,
@@ -74,6 +79,23 @@ export function resolveLocalStyleFile(
 ): string | undefined {
   const file = upath.resolve(contextDir, pathCandidate);
   return file.endsWith('.css') && isFileSync(file) ? file : undefined;
+}
+
+/**
+ * Resolve an `@import` specifier, which may be percent-encoded, to a file
+ * relative to the importing stylesheet.
+ */
+function resolveLocalImport(
+  specifier: string,
+  importer: string,
+): string | undefined {
+  let pathname = stripUrlQuery(specifier);
+  try {
+    pathname = decodeURI(pathname);
+  } catch {
+    // Keep the path that is not percent-encoded
+  }
+  return resolveLocalStyleFile(pathname, upath.dirname(importer));
 }
 
 function findThemePackageDir({
@@ -467,7 +489,10 @@ function processCss({
 }
 
 interface CssImportRef {
+  atRule: postcss.AtRule;
   specifier: string;
+  /** The nodes following the URL, such as `layer` and media queries */
+  conditions: valueParser.Node[];
   setSpecifier: (value: string) => void;
 }
 
@@ -480,7 +505,7 @@ function collectImportRules(
       return;
     }
     const params = valueParser(atRule.params);
-    const [node] = params.nodes;
+    const [node, ...conditions] = params.nodes;
     let urlNode: valueParser.Node | undefined;
     if (node?.type === 'string') {
       urlNode = node;
@@ -498,7 +523,9 @@ function collectImportRules(
     }
     const target = urlNode;
     refs.push({
+      atRule,
       specifier: target.value,
+      conditions,
       setSpecifier: (value) => {
         target.value = value;
         atRule.params = valueParser.stringify(params.nodes);
@@ -540,12 +567,7 @@ export async function transformCssImports({
         }
         // Prefer the standard CSS semantics: a specifier pointing to an
         // existing .css file relative to the importing stylesheet is kept as is
-        if (
-          resolveLocalStyleFile(
-            stripUrlQuery(specifier),
-            upath.dirname(importer),
-          )
-        ) {
+        if (resolveLocalImport(specifier, importer)) {
           continue;
         }
         if (!parseBareImportSpecifier(specifier)) {
@@ -635,10 +657,7 @@ async function walkCssImports({
       if (!specifier || isValidUri(specifier) || specifier.startsWith('/')) {
         continue;
       }
-      const relFile = resolveLocalStyleFile(
-        stripUrlQuery(specifier),
-        upath.dirname(file),
-      );
+      const relFile = resolveLocalImport(specifier, file);
       if (relFile) {
         queue.push(upath.normalize(relFile));
         continue;
@@ -892,4 +911,415 @@ export async function validateThemeCssDependencies(
       allErrors.map((error) => getFormattedError(error)).join('\n\n'),
     );
   }
+}
+
+/**
+ * Properties that determine the page size, in addition to custom properties
+ * that their values may refer to.
+ */
+const PAGE_SIZE_PROPERTIES = new Set([
+  'size',
+  'page-orientation',
+  'marks',
+  'bleed',
+  'crop-offset',
+  'crop-marks-line-color',
+]);
+
+/**
+ * Properties that determine the page that a document uses and the page
+ * progression. The font and the line height of the root element are the base of
+ * the relative units in the page size, such as `em`, `ch` and `rlh`.
+ */
+const PAGE_SELECTION_PROPERTIES = new Set([
+  'page',
+  'writing-mode',
+  'direction',
+  'font',
+  'font-family',
+  'font-size',
+  'line-height',
+]);
+
+const GROUPING_AT_RULES = new Set([
+  'media',
+  'supports',
+  'layer',
+  'container',
+  'scope',
+]);
+
+function isPageSizeDeclaration(
+  { prop, value }: postcss.Declaration,
+  properties: Set<string>,
+): boolean {
+  if (prop.startsWith('--')) {
+    // A URL is useless for the page size, and would be resolved against
+    // another base URL after being moved from the stylesheet
+    return !/url\(/iv.test(value);
+  }
+  return properties.has(prop.toLowerCase().replace(/^-(?:epub|webkit)-/v, ''));
+}
+
+/**
+ * Remove the rules invalidated by a stray semicolon, such as `b {}` in
+ * `a {}; b {}`, along with the semicolon. The semicolon would invalidate
+ * another rule if the next rule was removed by the extraction. Inside blocks,
+ * this follows the parser of Vivliostyle.js, not the CSS specification, so that
+ * the cover page matches the other pages.
+ */
+function removeInvalidatedRules(
+  container: postcss.Root | postcss.Rule | postcss.AtRule,
+): void {
+  // Extra semicolons are allowed between the leading declarations of a rule
+  let leading = container.type === 'rule';
+  let invalid = false;
+  container.each((node) => {
+    invalid ||= !!node.raws.before?.includes(';');
+    if (node.type === 'comment') {
+      return;
+    }
+    if (node.type === 'decl' && leading) {
+      invalid = false;
+      return;
+    }
+    leading = false;
+    // Everything up to the end of the next block is invalidated
+    const hasBlock = node.type !== 'decl' && !!node.nodes;
+    const semicolon = node.type === 'rule' && !!node.raws.ownSemicolon;
+    if (invalid) {
+      node.remove();
+    } else if (hasBlock) {
+      removeInvalidatedRules(node);
+    }
+    if (hasBlock) {
+      invalid = semicolon;
+    }
+    if (node.type === 'rule') {
+      delete node.raws.ownSemicolon;
+    }
+  });
+}
+
+function parseStylesheet(css: string): postcss.Root {
+  const root = postcss.parse(css);
+  removeInvalidatedRules(root);
+  return root;
+}
+
+/**
+ * Remove everything but the declarations related to the page size. Values are
+ * not computed: selectors, conditions and the order of the cascade layers are
+ * kept so that the cascade is resolved by the browser.
+ *
+ * @returns Whether any declaration is left in the container
+ */
+function pickPageSizeDeclarations(
+  container: postcss.Root | postcss.Rule | postcss.AtRule,
+  /** Properties to keep, or undefined outside of style rules and `@page` */
+  properties?: Set<string>,
+): boolean {
+  const inPage = properties === PAGE_SIZE_PROPERTIES;
+  container.each((node) => {
+    let keep = false;
+    if (node.type === 'decl') {
+      keep = !!properties && isPageSizeDeclaration(node, properties);
+    } else if (node.type === 'rule' && !inPage) {
+      keep = pickPageSizeDeclarations(node, PAGE_SELECTION_PROPERTIES);
+    } else if (node.type === 'atrule' && !inPage) {
+      const name = node.name.toLowerCase();
+      // PostCSS parses `@page:first` as an at-rule named `page:first`
+      if (name === 'page' || name.startsWith('page:')) {
+        keep = pickPageSizeDeclarations(node, PAGE_SIZE_PROPERTIES);
+      } else if (GROUPING_AT_RULES.has(name)) {
+        keep = pickPageSizeDeclarations(node, properties);
+        if (!keep && name === 'layer' && node.params) {
+          // The first occurrence of a layer name determines the layer order
+          node.replaceWith(postcss.atRule({ name, params: node.params }));
+          return;
+        }
+      }
+    }
+    if (!keep) {
+      node.remove();
+    }
+  });
+  // Terminate the last statement, which may be an at-rule without a block
+  container.raws.semicolon = true;
+  return !!container.nodes?.length;
+}
+
+/**
+ * Wrap the contents of an imported stylesheet in the at-rules equivalent to
+ * the conditions of the `@import` rule.
+ */
+function wrapInImportConditions(
+  nodes: postcss.ChildNode[],
+  conditions: valueParser.Node[],
+): postcss.ChildNode[] {
+  const rest = conditions.filter(({ type }) => type !== 'comment');
+  const take = (name: string): string | undefined => {
+    while (rest[0]?.type === 'space') {
+      rest.shift();
+    }
+    const [node] = rest;
+    if (
+      (node?.type !== 'word' && node?.type !== 'function') ||
+      node.value.toLowerCase() !== name
+    ) {
+      return undefined;
+    }
+    rest.shift();
+    return node.type === 'function' ? valueParser.stringify(node.nodes) : '';
+  };
+  const layer = take('layer');
+  const supports = take('supports');
+  const media = valueParser.stringify(rest).trim();
+
+  let wrapped = nodes;
+  if (layer !== undefined) {
+    wrapped = [
+      postcss.atRule({ name: 'layer', params: layer, nodes: wrapped }),
+    ];
+  }
+  if (supports) {
+    wrapped = [
+      postcss.atRule({
+        name: 'supports',
+        params: `(${supports})`,
+        nodes: wrapped,
+      }),
+    ];
+  }
+  if (media) {
+    wrapped = [
+      postcss.atRule({ name: 'media', params: media, nodes: wrapped }),
+    ];
+  }
+  return wrapped;
+}
+
+/**
+ * Collect the namespace prefixes, which selectors may refer to. They have to be
+ * declared before any other rules. The default namespace is left out, because
+ * it would also apply to the other stylesheets.
+ */
+function collectNamespacePrefixes(
+  root: postcss.Root,
+  namespaces: Set<string>,
+): void {
+  root.each((node) => {
+    if (
+      node.type === 'atrule' &&
+      node.name.toLowerCase() === 'namespace' &&
+      !/^(?:url\(|["'])/iv.test(node.params)
+    ) {
+      namespaces.add(node.params);
+    }
+  });
+}
+
+/**
+ * Replace `@import` rules with the contents of the stylesheets. An import
+ * without contents is also replaced, because it still declares its layer.
+ */
+async function inlineImports(
+  root: postcss.Root,
+  load: (specifier: string) => Promise<postcss.ChildNode[]>,
+): Promise<void> {
+  for (const { atRule, specifier, conditions } of collectImportRules(root)) {
+    if (atRule.parent === root) {
+      atRule.replaceWith(
+        wrapInImportConditions(await load(specifier), conditions),
+      );
+    }
+  }
+}
+
+async function extractPageSizeFromFile({
+  file,
+  resolver,
+  postcssConfig,
+  namespaces,
+  importers = [],
+}: {
+  file: string;
+  resolver: ThemeCssResolver;
+  postcssConfig: PostcssConfig | undefined;
+  namespaces: Set<string>;
+  importers?: string[];
+}): Promise<postcss.Root> {
+  const { css } = await processCss({
+    code: fs.readFileSync(file, 'utf8'),
+    file,
+    postcssConfig,
+  });
+  const root = parseStylesheet(css);
+  const ancestors = [...importers, file];
+  await inlineImports(root, async (specifier) => {
+    if (isValidUri(specifier) || specifier.startsWith('/')) {
+      return [];
+    }
+    try {
+      const imported = upath.normalize(
+        resolveLocalImport(specifier, file) ??
+          resolver.resolveBareImport(specifier, file).file,
+      );
+      if (!imported.endsWith('.css') || ancestors.includes(imported)) {
+        return [];
+      }
+      const { nodes } = await extractPageSizeFromFile({
+        file: imported,
+        resolver,
+        postcssConfig,
+        namespaces,
+        importers: ancestors,
+      });
+      return nodes;
+    } catch (error) {
+      // The failure is reported by the scan of the theme dependencies
+      Logger.debug('css > skipped importing %s %o', specifier, error);
+      return [];
+    }
+  });
+  collectNamespacePrefixes(root, namespaces);
+  pickPageSizeDeclarations(root);
+  return root;
+}
+
+const THEME_FETCH_TIMEOUT = 10_000;
+
+type RemoteThemeOptions = Pick<
+  ResolvedTaskConfig,
+  'proxy' | 'ignoreHttpsErrors'
+>;
+
+const remoteThemeCache = new Map<string, Promise<postcss.Root | undefined>>();
+
+/** Load a theme from a URL. A failure is also cached, and reported only once. */
+function loadRemoteTheme(
+  url: string,
+  { proxy, ignoreHttpsErrors }: RemoteThemeOptions,
+): Promise<postcss.Root | undefined> {
+  let loading = remoteThemeCache.get(url);
+  if (!loading) {
+    loading = (async (): Promise<postcss.Root | undefined> => {
+      const fetch = createFetch({
+        proxyServer: proxy?.server,
+        proxyBypass: proxy?.bypass,
+        proxyUser: proxy?.username,
+        proxyPass: proxy?.password,
+        acceptInsecureCerts: ignoreHttpsErrors,
+      });
+      try {
+        const response = await fetch(url, {
+          signal: AbortSignal.timeout(THEME_FETCH_TIMEOUT),
+        });
+        return parseStylesheet(await response.text());
+      } catch (error) {
+        Logger.logWarn(
+          `Could not load the theme to get the page size of the cover page: ${url}\n${toError(error).message}`,
+        );
+      }
+    })();
+    remoteThemeCache.set(url, loading);
+  }
+  return loading;
+}
+
+export function clearRemoteThemeCache(): void {
+  remoteThemeCache.clear();
+}
+
+async function extractPageSizeFromUrl(
+  { location }: UriTheme,
+  { namespaces, ...options }: RemoteThemeOptions & { namespaces: Set<string> },
+): Promise<postcss.Root | undefined> {
+  const root = (await loadRemoteTheme(location, options))?.clone();
+  if (root) {
+    collectNamespacePrefixes(root, namespaces);
+    await inlineImports(root, () => Promise.resolve([]));
+    pickPageSizeDeclarations(root);
+  }
+  return root;
+}
+
+/**
+ * Extract the declarations that determine the page size and the page
+ * progression from themes, including the stylesheets they import. Stylesheets
+ * imported from a URL are ignored.
+ *
+ * The result can be embedded in a `<style>` element, because PostCSS escapes
+ * `</style` in its output.
+ */
+export async function extractThemePageSizeCss({
+  themes,
+  ...config
+}: Pick<
+  ResolvedTaskConfig,
+  | 'entryContextDir'
+  | 'workspaceDir'
+  | 'themesDir'
+  | 'postcss'
+  | 'proxy'
+  | 'ignoreHttpsErrors'
+> & {
+  themes: ParsedTheme[];
+}): Promise<string> {
+  const resolver = new ThemeCssResolver(config);
+  let postcssConfig: PostcssConfig | undefined;
+  try {
+    postcssConfig = await resolvePostcssConfig(config);
+  } catch (error) {
+    // A broken PostCSS config is reported by the scan of the theme dependencies
+    Logger.debug('css > skipped loading the PostCSS config %o', error);
+  }
+  const namespaces = new Set<string>();
+  const extracted: postcss.Root[] = [];
+  for (const theme of themes) {
+    const roots: (postcss.Root | undefined)[] = [];
+    if (theme.type === 'uri') {
+      roots.push(
+        await extractPageSizeFromUrl(theme, {
+          proxy: config.proxy,
+          ignoreHttpsErrors: config.ignoreHttpsErrors,
+          namespaces,
+        }),
+      );
+    } else {
+      for (const file of collectThemeCssEntryFiles(new Set([theme])).files) {
+        try {
+          roots.push(
+            await extractPageSizeFromFile({
+              file,
+              resolver,
+              postcssConfig,
+              namespaces,
+            }),
+          );
+        } catch (error) {
+          Logger.debug('css > skipped extracting from %s %o', file, error);
+        }
+      }
+    }
+    extracted.push(
+      ...roots.filter((root): root is postcss.Root => !!root?.nodes.length),
+    );
+  }
+  if (extracted.length === 0) {
+    return '';
+  }
+  const prelude = postcss.root({
+    nodes: [...namespaces].map((params) =>
+      postcss.atRule({ name: 'namespace', params }),
+    ),
+    raws: { semicolon: true },
+  });
+  return [prelude, ...extracted]
+    .map((root) => {
+      root.cleanRaws();
+      return root.toString();
+    })
+    .join('\n')
+    .trim();
 }

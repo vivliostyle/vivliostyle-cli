@@ -21,7 +21,9 @@ import {
 import { Logger } from '../src/logger.js';
 import {
   clearPostcssConfigCache,
+  clearRemoteThemeCache,
   collectCssPackageImports,
+  extractThemePageSizeCss,
   loadPostcssConfig,
   parseBareImportSpecifier,
   resolveLocalStyleFile,
@@ -42,6 +44,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   clearPostcssConfigCache();
+  clearRemoteThemeCache();
   await rm(projectDir, { recursive: true, force: true });
 });
 
@@ -1248,5 +1251,426 @@ describe('validateThemeCssDependencies', () => {
         postcss: projectDir,
       }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('extractThemePageSizeCss', () => {
+  const extract = (
+    themes: ParsedTheme[],
+    options: Partial<Parameters<typeof extractThemePageSizeCss>[0]> = {},
+  ) =>
+    extractThemePageSizeCss({
+      themes,
+      entryContextDir: projectDir,
+      workspaceDir: abs('.vivliostyle'),
+      themesDir: abs('.vivliostyle/themes'),
+      postcss: UseTemporaryServerRoot,
+      proxy: undefined,
+      ignoreHttpsErrors: false,
+      ...options,
+    });
+  const fileTheme = (rel: string): ParsedTheme => ({
+    type: 'file',
+    name: rel,
+    source: abs(rel),
+    location: abs(upath.join('.vivliostyle', rel)),
+  });
+  const minify = (css: string) =>
+    css
+      .replaceAll(/\s+/gv, ' ')
+      .replaceAll(/ ?([\{\};]) ?/gv, '$1')
+      .replaceAll(';}', '}')
+      .trim();
+
+  it('keeps only the declarations related to the page size', async () => {
+    writeFiles({
+      'theme.css': `
+        @charset "utf-8";
+        /* comment */
+        @font-face { font-family: f; src: url(f.woff); }
+        :root {
+          --size: 30em 45em;
+          --icon: url(icon.png);
+          color: red;
+          font-family: serif;
+          font-size: 9pt;
+          line-height: 1.5;
+          -epub-writing-mode: vertical-rl;
+          WRITING-MODE: vertical-rl !important;
+        }
+        h1 { margin: 1em; }
+        @page {
+          size: var(--size);
+          page-orientation: rotate-left;
+          margin: 20mm !important;
+          marks: crop;
+          bleed: 3mm;
+          crop-marks-line-color: red;
+          @bottom-center { --x: 1; content: counter(page); }
+        }
+        @page :first { counter-reset: page 10; }
+        @page sec { size: A5; }
+        @page:first { margin: 0; size: A6; }
+        @PAGE:Left { margin: 0; }
+        section {
+          page: sec;
+          & h1 { page: auto; color: red; }
+          @media print { direction: rtl; color: red; }
+        }
+        @media screen { h1 { color: red; } }
+        @media print { @supports (size: A5) { @page { size: A5; } } }`,
+    });
+    expect(minify(await extract([fileTheme('theme.css')]))).toBe(
+      minify(`
+        :root {
+          --size: 30em 45em;
+          font-family: serif;
+          font-size: 9pt;
+          line-height: 1.5;
+          -epub-writing-mode: vertical-rl;
+          WRITING-MODE: vertical-rl !important
+        }
+        @page { size: var(--size); page-orientation: rotate-left; marks: crop; bleed: 3mm; crop-marks-line-color: red }
+        @page sec { size: A5 }
+        @page:first { size: A6 }
+        section {
+          page: sec;
+          & h1 { page: auto }
+          @media print { direction: rtl }
+        }
+        @media print { @supports (size: A5) { @page { size: A5 } } }`),
+    );
+  });
+
+  it('ignores the rules invalidated by a stray semicolon', async () => {
+    writeFiles({
+      'theme.css': `
+        :root { page: a };
+        h1 { color: red }
+        @page a { size: A4 };
+        /* comment */
+        @layer invalid;
+        @page a { size: A5 }
+        @layer b;;
+        @page b { size: A5 }
+        @media print {
+          h1 { color: red };
+          @page c { size: A5 }
+          @page d { size: A4; margin: 0;; marks: crop; @top-left {} bleed: 3mm };
+        }
+        h2 {
+          color: red;;
+          page: e;
+          & a { color: red };
+          page: invalid;
+          & b { page: invalid }
+          & i { page: f }
+        };
+        @namespace invalid 'x';
+        h3 { color: red };`,
+      'import.css': "h1 {}; @import 'theme.css'; h2 {} h3 { page: g }",
+    });
+    expect(await extract([fileTheme('import.css')])).toBe(
+      'h3 {\n    page: g;\n}',
+    );
+    const css = await extract([fileTheme('theme.css')]);
+    expect(css).not.toContain('};');
+    expect(minify(css)).toBe(
+      minify(`
+        :root { page: a }
+        @page a { size: A4 }
+        @layer b;
+        @media print { @page d { size: A4; bleed: 3mm } }
+        h2 { page: e; & i { page: f } }`),
+    );
+  });
+
+  it('keeps the order of the cascade layers', async () => {
+    writeFiles({
+      'theme.css': `
+        @layer reset, base;
+        @layer theme { h1 { color: red; } }
+        @layer { h1 { color: red; } }
+        @layer late { @page { size: A4; } }
+        @layer theme { @page { size: A5; } }`,
+    });
+    expect(minify(await extract([fileTheme('theme.css')]))).toBe(
+      minify(`
+        @layer reset, base;
+        @layer theme;
+        @layer late { @page { size: A4 } }
+        @layer theme { @page { size: A5 } }`),
+    );
+  });
+
+  it('terminates a layer statement left at the end of a block', async () => {
+    writeFiles({
+      'theme.css': `
+        @media print { @layer a; h1 { color: red; } }
+        @media print { @layer b { h1 { color: red; } } }
+        @layer c;
+        h1 { color: red; }`,
+    });
+    const css = await extract([fileTheme('theme.css')]);
+    expect(css.replaceAll(/\s+/gv, ' ')).toBe(
+      '@media print { @layer a; } @media print { @layer b; } @layer c;',
+    );
+  });
+
+  it('keeps the layers of imports without contents', async () => {
+    writeFiles({
+      'theme.css': `
+        @import 'https://example.com/a.css' layer(remote);
+        @import 'missing.css' layer(missing);
+        @import 'colors.css' layer(colors) screen;
+        @import 'colors.css';
+        @import 'colors.css' layer;
+        @layer theme { @page { size: A5; } }`,
+      'colors.css': 'h1 { color: red; }',
+    });
+    expect(minify(await extract([fileTheme('theme.css')]))).toBe(
+      minify(`
+        @layer remote;
+        @layer missing;
+        @media screen { @layer colors; }
+        @layer theme { @page { size: A5; } }`),
+    );
+  });
+
+  it('declares the namespace prefixes before the other rules', async () => {
+    writeFiles({
+      'a.css': `
+        @import 'b.css' print;
+        @namespace 'http://www.w3.org/2000/svg';
+        @namespace h url(http://www.w3.org/1999/xhtml);
+        h|section { page: a; }`,
+      'b.css': `
+        @namespace epub 'http://www.idpf.org/2007/ops';
+        html, [epub|type='cover'] { page: b; }`,
+      'c.css': `
+        @namespace h url(http://www.w3.org/1999/xhtml);
+        h1 { color: red; }`,
+    });
+    expect(
+      minify(await extract([fileTheme('a.css'), fileTheme('c.css')])),
+    ).toBe(
+      minify(`
+        @namespace epub 'http://www.idpf.org/2007/ops';
+        @namespace h url(http://www.w3.org/1999/xhtml);
+        @media print { html, [epub|type='cover'] { page: b; } }
+        h|section { page: a; }`),
+    );
+    expect(await extract([fileTheme('c.css')])).toBe('');
+  });
+
+  it('inlines imported stylesheets with their conditions', async () => {
+    writeFiles({
+      'theme.css': `
+        @import url('https://example.com/font.css');
+        @import '/root.css';
+        @import 'missing.css';
+        @import 'css/a.css';
+        @import url(css/b.css) layer(b) supports(display: grid) print and (color);
+        @import 'theme-base/page' layer;
+        @import 'css/b.css' screen, print;
+        :root { --size: A5; }`,
+      // Circular imports are ignored
+      'css/a.css': "@import '../theme.css'; @import './c.css'; a { page: a; }",
+      'css/b.css': '@page b { size: A4; margin: 0; }',
+      'css/c.css': '@page c { size: A6; }',
+      'node_modules/theme-base/package.json': JSON.stringify({
+        name: 'theme-base',
+        exports: { './page': './src/page.css' },
+      }),
+      'node_modules/theme-base/src/page.css': '@page { size: var(--size); }',
+    });
+    expect(minify(await extract([fileTheme('theme.css')]))).toBe(
+      minify(`
+        @page c { size: A6 }
+        a { page: a }
+        @media print and (color) {
+          @supports (display: grid) { @layer b { @page b { size: A4 } } }
+        }
+        @layer { @page { size: var(--size) } }
+        @media screen, print { @page b { size: A4 } }
+        :root { --size: A5 }`),
+    );
+  });
+
+  it('resolves percent-encoded imports', async () => {
+    writeFiles({
+      'theme.css': `
+        @import './my%20page.css?v=%';
+        @import 'css/%E8%A1%A8%E7%B4%99.css';
+        @import './100%.css';`,
+      'my page.css': '@page a { size: A4; }',
+      'css/表紙.css': '@page b { size: A5; }',
+      '100%.css': '@page c { size: A6; }',
+    });
+    expect(minify(await extract([fileTheme('theme.css')]))).toBe(
+      '@page a{size: A4}@page b{size: A5}@page c{size: A6}',
+    );
+  });
+
+  it('concatenates file and package themes in order', async () => {
+    writeFiles({
+      '.vivliostyle/themes/node_modules/theme-a/package.json': JSON.stringify({
+        name: 'theme-a',
+        style: 'theme.css',
+      }),
+      '.vivliostyle/themes/node_modules/theme-a/theme.css':
+        '@page { size: A4; }',
+      '.vivliostyle/themes/node_modules/theme-a/extra.css':
+        '@page { size: A6; }',
+      'empty.css': 'h1 { color: red; }',
+      'theme.css': '@page { size: A5; }',
+    });
+    const packageTheme: ParsedTheme = {
+      type: 'package',
+      name: 'theme-a',
+      specifier: 'theme-a',
+      location: abs('.vivliostyle/themes/node_modules/theme-a'),
+      registry: true,
+    };
+    expect(
+      minify(
+        await extract([
+          packageTheme,
+          fileTheme('empty.css'),
+          fileTheme('theme.css'),
+          { ...packageTheme, importPath: ['extra.css'] },
+        ]),
+      ),
+    ).toBe('@page{size: A4}@page{size: A5}@page{size: A6}');
+  });
+
+  it('applies the PostCSS config of the project before the extraction', async () => {
+    writeFiles({ 'theme.css': '@page { paper: A5; }' });
+    const css = await extract([fileTheme('theme.css')], {
+      postcss: {
+        plugins: [
+          {
+            postcssPlugin: 'test',
+            Declaration: {
+              paper(decl) {
+                decl.prop = 'size';
+              },
+            },
+          },
+        ],
+      },
+    });
+    expect(minify(css)).toBe('@page{size: A5}');
+  });
+
+  it('escapes the end tag of the style element', async () => {
+    writeFiles({
+      'theme.css': `
+        :root { --x: "</style><script>"; --y: a/*</style>*/ "</STYLE >"; }
+        [title="</style>"] { font-size: 1em; }
+        @namespace x "</style><script>";`,
+    });
+    const css = await extract([fileTheme('theme.css')]);
+    expect(css).toContain('--x:');
+    expect(css).toContain('--y:');
+    expect(css).toContain('[title=');
+    expect(css).toMatch(/^@namespace x "[^"]*";$/mv);
+    expect(css).not.toMatch(/<\/style/iv);
+  });
+
+  it('skips a broken stylesheet', async () => {
+    writeFiles({ 'broken.css': '@page {', 'theme.css': '@page { size: A5; }' });
+    expect(
+      minify(await extract([fileTheme('broken.css'), fileTheme('theme.css')])),
+    ).toBe('@page{size: A5}');
+  });
+
+  describe('with a theme specified with a URL', () => {
+    const theme: ParsedTheme = {
+      type: 'uri',
+      name: 'theme.css',
+      location: 'https://example.com/theme.css',
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>();
+
+    beforeEach(() => {
+      fetch.mockReset();
+      vi.stubEnv('HTTP_PROXY', '');
+      vi.stubGlobal('fetch', fetch);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.doUnmock('undici');
+    });
+
+    it('fetches the theme', async () => {
+      fetch.mockResolvedValueOnce(
+        new Response(
+          "@import 'a.css' layer(a); @page { size: A5; margin: 0; }",
+        ),
+      );
+      expect(minify(await extract([theme]))).toBe('@layer a;@page{size: A5}');
+      expect(fetch.mock.calls[0][0]).toBe(theme.location);
+    });
+
+    it('escapes the end tag of the style element', async () => {
+      fetch.mockResolvedValueOnce(
+        new Response('@namespace x "</style><script>"; @page { size: A5; }'),
+      );
+      const css = await extract([theme]);
+      expect(css).toContain('@namespace x');
+      expect(css).not.toMatch(/<\/style/iv);
+    });
+
+    it('fetches the theme once until the cache is cleared', async () => {
+      fetch.mockImplementation(() =>
+        Promise.resolve(
+          new Response('@namespace h "x"; @page { size: A5; margin: 0; }'),
+        ),
+      );
+      const [first, ...rest] = await Promise.all([
+        extract([theme]),
+        extract([theme, theme]),
+        extract([theme]),
+      ]);
+      expect(minify(first)).toBe('@namespace h "x";@page{size: A5}');
+      expect(minify(rest[0])).toBe(
+        '@namespace h "x";@page{size: A5}@page{size: A5}',
+      );
+      expect(rest[1]).toBe(first);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      clearRemoteThemeCache();
+      expect(await extract([theme])).toBe(first);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('warns only once about a theme that cannot be fetched', async () => {
+      const warn = vi.spyOn(Logger, 'logWarn').mockImplementation(() => {});
+      fetch.mockResolvedValue(new Response('', { status: 404 }));
+      expect(await extract([theme])).toBe('');
+      expect(await extract([theme])).toBe('');
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(theme.location),
+      );
+    });
+
+    it('accepts insecure certificates with ignoreHttpsErrors', async () => {
+      const Agent = vi.fn<(options: object) => void>();
+      vi.doMock('undici', () => ({
+        Agent,
+        EnvHttpProxyAgent: vi.fn<() => void>(),
+        fetch: () => Promise.resolve(new Response('@page { size: A5; }')),
+      }));
+      expect(minify(await extract([theme], { ignoreHttpsErrors: true }))).toBe(
+        '@page{size: A5}',
+      );
+      expect(Agent).toHaveBeenCalledWith({
+        connect: { rejectUnauthorized: false },
+      });
+      expect(fetch).not.toHaveBeenCalled();
+    });
   });
 });

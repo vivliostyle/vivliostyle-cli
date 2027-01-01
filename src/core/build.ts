@@ -14,7 +14,10 @@ import { resolveViteConfig } from '../config/vite.js';
 import { isUnicodeSupported, Logger, randomBookSymbol } from '../logger.js';
 import { buildPDF } from '../output/pdf.js';
 import { copyAssets } from '../processor/asset.js';
-import { validateThemeCssDependencies } from '../processor/css.js';
+import {
+  clearRemoteThemeCache,
+  validateThemeCssDependencies,
+} from '../processor/css.js';
 import { createViteServer, generateCmykReserveMap } from '../server.js';
 import { cwd, runCleanupHandlers } from '../util.js';
 
@@ -34,6 +37,7 @@ export async function build(
   const { inlineOptions } = vivliostyleConfig;
   Logger.debug('build > vivliostyleConfig %O', vivliostyleConfig);
 
+  clearRemoteThemeCache();
   for (const [i, task] of vivliostyleConfig.tasks.entries()) {
     using _ = Logger.startLogging('Start building');
 

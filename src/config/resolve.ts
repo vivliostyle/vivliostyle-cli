@@ -164,6 +164,11 @@ export interface CoverEntry {
   coverImageSrc: string;
   coverImageAlt: string;
   pageBreakBefore?: 'left' | 'right' | 'recto' | 'verso';
+  /**
+   * Whether `themes` are the root themes, from which a generated cover takes
+   * only the page size and the page progression.
+   */
+  inheritsPageSize?: boolean;
 }
 
 export type ParsedEntry = ManuscriptEntry | ContentsEntry | CoverEntry;
@@ -1561,7 +1566,9 @@ function resolveComposedProjectConfig({
       let target = entry.output
         ? upath.resolve(workspaceDir, entry.output)
         : inputInfo && getTargetPath(inputInfo);
-      // Don't inherit rootThemes for cover documents
+      // A cover with a template doesn't inherit rootThemes
+      const inheritsPageSize =
+        !entry.theme && !inputInfo && rootThemes.length > 0;
       const themes = entry.theme
         ? [entry.theme].flat().map((theme) =>
             parseTheme({
@@ -1571,7 +1578,7 @@ function resolveComposedProjectConfig({
               themesDir,
             }),
           )
-        : (metadata?.themes ?? []);
+        : (metadata?.themes ?? (inheritsPageSize ? [...rootThemes] : []));
       themes.forEach((t) => {
         themeIndexes.add(t);
       });
@@ -1605,6 +1612,7 @@ function resolveComposedProjectConfig({
         coverImageSrc,
         coverImageAlt: entry.imageAlt || cover?.name || COVER_HTML_IMAGE_ALT,
         pageBreakBefore: entry.pageBreakBefore,
+        ...(inheritsPageSize && { inheritsPageSize }),
         ...('type' in template && { template }),
       };
       return parsedEntry;
@@ -1672,10 +1680,10 @@ function resolveComposedProjectConfig({
       rel: 'cover',
       target: coverHtml,
       title: projectTitle,
-      // Don't inherit rootThemes for cover documents
-      themes: [],
+      themes: [...rootThemes],
       coverImageSrc,
       coverImageAlt: cover.name,
+      ...(rootThemes.length > 0 && { inheritsPageSize: true }),
     });
   }
 

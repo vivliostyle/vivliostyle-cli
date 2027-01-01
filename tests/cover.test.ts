@@ -5,6 +5,7 @@ import { vol } from 'memfs';
 import { assert, beforeEach, expect, it } from 'vitest';
 
 import { isWebPubConfig } from '../src/config/resolve.js';
+import type { BuildTask } from '../src/config/schema.js';
 import { transformManuscript } from '../src/processor/compile.js';
 import { formatHtml, getTaskConfig, runCommand } from './command-util.js';
 
@@ -199,4 +200,73 @@ it('customize cover page', async () => {
   expect(
     backDocument.querySelector('img[role="doc-cover"]')!.getAttribute('alt'),
   ).toBe('back cover');
+});
+
+it('applies the page size of root themes to a generated cover', async () => {
+  vol.fromJSON({
+    '/work/foo.md': '',
+    '/work/arch.jpg': '',
+    '/work/template.html':
+      '<html><head></head><body><img role="doc-cover" /></body></html>',
+    '/work/root.css':
+      '@import "page.css"; @page :first { counter-reset: page 10; } img { border: 1px solid; }',
+    '/work/page.css':
+      ':root { writing-mode: vertical-rl; } @page { size: A5; margin: 20mm; }',
+    '/work/cover.css': '@page { size: A4; }',
+  });
+  const getCovers = async (config: Partial<BuildTask>) => {
+    const resolved = await getTaskConfig(['build'], '/work', {
+      title: 'Book title',
+      entry: 'foo.md',
+      cover: 'arch.jpg',
+      ...config,
+    });
+    assert(isWebPubConfig(resolved));
+    return Promise.all(
+      resolved.entries
+        .filter(({ rel }) => rel === 'cover')
+        .map(async (entry) => {
+          const content = await transformManuscript(entry, resolved);
+          assert(content);
+          const { document } = new JSDOM(content).window;
+          return {
+            content,
+            links: [...document.querySelectorAll('link[rel="stylesheet"]')].map(
+              (el) => el.getAttribute('href'),
+            ),
+            style: document.querySelector('style[data-vv-style]')?.textContent,
+          };
+        }),
+    );
+  };
+
+  // The cover added by the `cover` option
+  const [implicit] = await getCovers({ theme: 'root.css' });
+  expect(await formatHtml(implicit.content)).toMatchSnapshot('cover.html');
+  expect(implicit.links).toEqual([]);
+
+  // Covers in the entry list
+  const [generated, themed, unthemed, template] = await getCovers({
+    theme: 'root.css',
+    entry: [
+      { rel: 'cover', output: 'a.html', pageBreakBefore: 'left' },
+      { rel: 'cover', output: 'b.html', theme: 'cover.css' },
+      { rel: 'cover', output: 'c.html', theme: [] },
+      { rel: 'cover', output: 'd.html', path: 'template.html' },
+      'foo.md',
+    ],
+  });
+  expect(generated.links).toEqual([]);
+  expect(generated.style).toContain('size: A5');
+  expect(generated.style).toContain('break-before: left;');
+  expect(themed.links).toEqual(['cover.css']);
+  expect(themed.style).not.toContain('size:');
+  expect(unthemed.links).toEqual([]);
+  expect(unthemed.style).not.toContain('size:');
+  expect(template.links).toEqual([]);
+
+  // No root themes
+  const [noTheme] = await getCovers({});
+  expect(noTheme.links).toEqual([]);
+  expect(noTheme.style).not.toContain('size:');
 });

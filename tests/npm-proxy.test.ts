@@ -111,3 +111,27 @@ it('uses the global fetch without a proxy', async () => {
     globalFetch.mockRestore();
   }
 });
+
+it('accepts insecure certificates through a proxy only when requested', async () => {
+  const EnvHttpProxyAgent = vi.fn<(options: object) => void>();
+  vi.doMock('undici', () => ({
+    Agent: vi.fn<() => void>(),
+    EnvHttpProxyAgent,
+    fetch: () => Promise.resolve(new Response('ok')),
+  }));
+  try {
+    const tls = { rejectUnauthorized: false };
+    await createFetch({ proxyServer: proxyUrl })(targetUrl);
+    expect(EnvHttpProxyAgent).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ connect: tls }),
+    );
+    await createFetch({ proxyServer: proxyUrl, acceptInsecureCerts: true })(
+      targetUrl,
+    );
+    expect(EnvHttpProxyAgent).toHaveBeenLastCalledWith(
+      expect.objectContaining({ connect: tls, requestTls: tls }),
+    );
+  } finally {
+    vi.doUnmock('undici');
+  }
+});

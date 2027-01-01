@@ -32,6 +32,8 @@ The content of the generated cover HTML file will be as follows:
 </html>
 ```
 
+If `theme` is specified in the configuration file, the generated cover page has the same page size as the other pages.
+
 The `cover` can also be specified as an object with the following properties:
 
 - By specifying `src`, you can set the cover image to be loaded.
