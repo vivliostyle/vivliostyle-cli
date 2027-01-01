@@ -264,6 +264,7 @@ it.each([
   ['another host', 'http://internal.example/admin'],
   ['another port', 'https://example.com:8443/admin'],
   ['another scheme', 'file:///etc/passwd'],
+  ['cleartext HTTP', 'http://example.com/a.png'],
 ])('refuses to follow a redirect to %s', async (_, location) => {
   const fetch = stubFetch('secret', 'text/html', {
     'https://example.com/a.png': location,
@@ -345,5 +346,21 @@ it('rejects an output path behind a symbolic link', () => {
   );
   expect(resolveOutputPath(outputDir, 'a/b.html')).toBe(
     upath.join(outputDir, 'a/b.html'),
+  );
+});
+
+it('does not load cleartext resources for an HTTPS entry', () => {
+  const loader = new ResourceLoader('https://example.com/');
+  expect(loader.contains('http://example.com/a.png')).toBe(false);
+});
+
+it('rejects an output path behind a link to a missing file', () => {
+  const dir = fs.mkdtempSync(upath.join(os.tmpdir(), 'vs-loader-'));
+  const outputDir = upath.join(dir, 'output');
+  fs.mkdirSync(outputDir);
+  fs.symlinkSync(upath.join(dir, 'missing.html'), upath.join(outputDir, 'a'));
+  expect(() => resolveOutputPath(outputDir, 'a')).toThrow('cannot be resolved');
+  expect(() => resolveOutputPath(outputDir, 'a/b.html')).toThrow(
+    'cannot be resolved',
   );
 });

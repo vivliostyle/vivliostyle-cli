@@ -66,9 +66,11 @@ function getRootUrl(entryUrl: URL): URL {
   return new URL(/^https?:$/v.test(entryUrl.protocol) ? '/' : '.', entryUrl);
 }
 
-// Servers commonly redirect HTTP to HTTPS on the same host
-const getSchemeGroup = ({ protocol }: URL) =>
-  protocol === 'https:' ? 'http:' : protocol;
+// Servers commonly redirect HTTP to HTTPS on the same host. The opposite would
+// send the requests of a secure entry in cleartext.
+const isSameOrUpgradedScheme = (from: URL, to: URL) =>
+  to.protocol === from.protocol ||
+  (from.protocol === 'http:' && to.protocol === 'https:');
 
 // File names can also start with dots, such as `...draft.html`
 function isParentPath(relPath: string): boolean {
@@ -82,7 +84,15 @@ function resolveRealPath(target: string): string {
   for (;;) {
     try {
       return upath.join(fs.realpathSync(current), ...rest);
-    } catch {
+    } catch (error) {
+      // A link to a missing file also fails to be resolved, but writing to it
+      // creates the file it points to
+      if (fs.lstatSync(current, { throwIfNoEntry: false })) {
+        throw new Error(
+          `Refused to access a path that cannot be resolved: ${current}`,
+          { cause: error },
+        );
+      }
       const parent = upath.dirname(current);
       if (parent === current) {
         return target;
@@ -300,6 +310,7 @@ async function requestResource(
     if (
       redirects >= MAX_REDIRECTS ||
       !/^https?:$/v.test(location.protocol) ||
+      !isSameOrUpgradedScheme(new URL(currentUrl), location) ||
       !isAllowed(nextUrl)
     ) {
       throw new Error(
@@ -376,7 +387,7 @@ export class ResourceLoader {
     const target = URL.parse(url);
     return (
       !!target &&
-      getSchemeGroup(target) === getSchemeGroup(this.#rootUrl) &&
+      isSameOrUpgradedScheme(this.#rootUrl, target) &&
       target.host === this.#rootUrl.host &&
       target.pathname.startsWith(this.#rootUrl.pathname)
     );
