@@ -42,8 +42,6 @@ import {
 } from '../processor/dom.js';
 import { fetchLinkedPublicationManifest } from '../processor/html.js';
 import {
-  getRootUrl,
-  isParentPath,
   loadDocument,
   ResourceLoader,
   resolveOutputPath,
@@ -369,7 +367,7 @@ export async function retrieveWebbookEntry({
   if (/^https?:/iv.test(webbookEntryUrl)) {
     Logger.logUpdate('Fetching remote contents');
   }
-  const resourceLoader = new ResourceLoader();
+  const resourceLoader = new ResourceLoader(webbookEntryUrl);
   const document = await resourceLoader.loadDocument(webbookEntryUrl);
   const entryHtml = viewerInput.webbookPath
     ? upath.basename(viewerInput.webbookPath)
@@ -382,12 +380,8 @@ export async function retrieveWebbookEntry({
       baseUrl: webbookEntryUrl,
     })) ?? {};
 
-  const rootUrl = getRootUrl(webbookEntryUrl);
-  const pathContains = (url: string) =>
-    !webbookEntryUrl.startsWith('data:') &&
-    !isParentPath(upath.relative(rootUrl, url));
   const retrieveResource = (url: string) => {
-    if (pathContains(url)) {
+    if (resourceLoader.contains(url)) {
       void resourceLoader.fetch(url, document.url);
     }
   };
@@ -421,7 +415,7 @@ export async function retrieveWebbookEntry({
     }
   };
 
-  await resourceLoader.fetchSubresources(document, pathContains);
+  await resourceLoader.fetchSubresources(document);
   collectResponsiveImages(document);
   if (manifest && manifestUrl) {
     [manifest.resources || []].flat().forEach((v) => {
@@ -437,11 +431,11 @@ export async function retrieveWebbookEntry({
         continue;
       }
       const fullUrl = new URL(encodeURI(url), manifestUrl).href;
-      if (!pathContains(fullUrl) || fullUrl === webbookEntryUrl) {
+      if (!resourceLoader.contains(fullUrl) || fullUrl === webbookEntryUrl) {
         continue;
       }
       const subpathDocument = await resourceLoader.loadDocument(fullUrl);
-      await resourceLoader.fetchSubresources(subpathDocument, pathContains);
+      await resourceLoader.fetchSubresources(subpathDocument);
       collectResponsiveImages(subpathDocument);
     }
   }
@@ -451,7 +445,6 @@ export async function retrieveWebbookEntry({
   }
 
   const fetchedResources = await resourceLoader.save({
-    rootUrl,
     outputDir,
     /* v8 ignore next 4 */
     onError: (error) => {

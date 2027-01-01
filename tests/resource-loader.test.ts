@@ -1,8 +1,11 @@
+import fs from 'node:fs';
+import os from 'node:os';
+
+import upath from 'upath';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { getTitle } from '../src/processor/dom.js';
 import {
-  getRootUrl,
   ResourceLoader,
   resolveOutputPath,
 } from '../src/processor/resource-loader.js';
@@ -14,18 +17,23 @@ afterEach(() => {
 function stubFetch(
   body: Uint8Array<ArrayBuffer> | string,
   contentType?: string,
-  url?: string,
+  redirects: Record<string, string> = {},
 ) {
   const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
-    () => {
+    (url) => {
+      if (url in redirects) {
+        return Promise.resolve(
+          new Response(null, {
+            status: 302,
+            headers: { location: redirects[url] },
+          }),
+        );
+      }
       const response = new Response(body);
       if (contentType) {
         response.headers.set('content-type', contentType);
       } else {
         response.headers.delete('content-type');
-      }
-      if (url) {
-        Object.defineProperty(response, 'url', { value: url });
       }
       return Promise.resolve(response);
     },
@@ -75,9 +83,9 @@ it.each([
   ],
 ])('decodes remote documents: %s', async (_, body, contentType) => {
   stubFetch(body, contentType);
-  const document = await new ResourceLoader().loadDocument(
+  const document = await new ResourceLoader(
     'https://example.com/',
-  );
+  ).loadDocument('https://example.com/');
   expect(getTitle(document)).toBe('日本');
 });
 
@@ -90,9 +98,9 @@ it.each([
   ['foo', undefined],
 ])('extracts a MIME type from the header: %s', async (header, expected) => {
   stubFetch('', header);
-  const { contentType } = await new ResourceLoader().fetch(
+  const { contentType } = await new ResourceLoader(
     'https://example.com/',
-  );
+  ).fetch('https://example.com/');
   expect(contentType).toBe(expected);
 });
 
@@ -101,13 +109,15 @@ it('parses remote XHTML documents and rejects other formats', async () => {
     '<html xmlns="http://www.w3.org/1999/xhtml"/>',
     'application/xhtml+xml',
   );
-  const document = await new ResourceLoader().loadDocument(
+  const document = await new ResourceLoader(
     'https://example.com/',
-  );
+  ).loadDocument('https://example.com/');
   expect(document.contentType).toBe('application/xhtml+xml');
   stubFetch('%PDF', 'application/pdf');
   await expect(
-    new ResourceLoader().loadDocument('https://example.com/'),
+    new ResourceLoader('https://example.com/').loadDocument(
+      'https://example.com/',
+    ),
   ).rejects.toThrow('not an HTML document');
 });
 
@@ -115,13 +125,14 @@ it('resolves subresources against the redirected URL and fetches them once', asy
   const fetch = stubFetch(
     '<img src="a.png"><img src="a.png#b"><img src="/b.png">',
     'text/html',
-    'https://example.com/dir/',
+    { 'https://example.com/dir': '/dir/' },
   );
-  const loader = new ResourceLoader();
+  const loader = new ResourceLoader('https://example.com/');
   const document = await loader.loadDocument('https://example.com/dir');
-  await loader.fetchSubresources(document, () => true);
+  await loader.fetchSubresources(document);
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
     'https://example.com/dir',
+    'https://example.com/dir/',
     'https://example.com/dir/a.png',
     'https://example.com/b.png',
   ]);
@@ -129,9 +140,9 @@ it('resolves subresources against the redirected URL and fetches them once', asy
 
 it('negotiates HTML only for documents', async () => {
   const fetch = stubFetch('<img src="a.png">', 'text/html');
-  const loader = new ResourceLoader();
+  const loader = new ResourceLoader('https://example.com/');
   const document = await loader.loadDocument('https://example.com/');
-  await loader.fetchSubresources(document, () => true);
+  await loader.fetchSubresources(document);
   const [documentHeaders, imageHeaders] = fetch.mock.calls.map(
     ([, init]) => new Headers(init?.headers),
   );
@@ -146,19 +157,16 @@ it('negotiates HTML only for documents', async () => {
 });
 
 it('removes credentials only from requests', async () => {
-  const fetch = stubFetch(
-    '<img src="/a.png">',
-    'text/html',
-    'https://example.com/dir/',
-  );
-  const loader = new ResourceLoader();
+  const fetch = stubFetch('<img src="/a.png">', 'text/html', {
+    'https://example.com/': 'https://example.com/dir/',
+  });
+  const loader = new ResourceLoader('https://user:pass@example.com/');
   const document = await loader.loadDocument('https://user:pass@example.com/');
   expect(document.url).toBe('https://user:pass@example.com/dir/');
-  await loader.fetchSubresources(document, (url) =>
-    url.startsWith(getRootUrl('https://user:pass@example.com/')),
-  );
+  await loader.fetchSubresources(document);
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
     'https://example.com/',
+    'https://example.com/dir/',
     'https://example.com/a.png',
   ]);
 });
@@ -168,7 +176,7 @@ it.each([
   ['other formats', '%PDF', 'application/pdf'],
 ])('hides credentials in errors: %s', async (_, body, contentType) => {
   stubFetch(body, contentType);
-  const error: unknown = await new ResourceLoader()
+  const error: unknown = await new ResourceLoader('https://example.com/')
     .loadDocument('https://user:pass@example.com/a')
     .catch((e: unknown) => e);
   expect(String(error)).toContain('https://example.com/a');
@@ -191,9 +199,9 @@ it('collects subresources of nested frames', async () => {
     );
   });
   vi.stubGlobal('fetch', fetch);
-  const loader = new ResourceLoader();
+  const loader = new ResourceLoader('https://example.com/');
   const document = await loader.loadDocument('https://example.com/');
-  await loader.fetchSubresources(document, () => true);
+  await loader.fetchSubresources(document);
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
     'https://example.com/',
     'https://example.com/a/',
@@ -203,7 +211,7 @@ it('collects subresources of nested frames', async () => {
 
 it('replaces a resource regardless of the URL notation', async () => {
   stubFetch('original');
-  const loader = new ResourceLoader();
+  const loader = new ResourceLoader('https://example.com/');
   await loader.fetch('https://example.com/日本.html');
   loader.setResource('https://example.com/日本.html#a', {
     url: 'https://example.com/',
@@ -222,14 +230,16 @@ it('reports the reason of network errors', async () => {
     ),
   );
   await expect(
-    new ResourceLoader().loadDocument('https://example.com/a.html'),
+    new ResourceLoader('https://example.com/').loadDocument(
+      'https://example.com/a.html',
+    ),
   ).rejects.toThrow('connect ECONNREFUSED (https://example.com/a.html)');
 });
 
 it('keeps commas in data URLs', async () => {
-  const document = await new ResourceLoader().loadDocument(
-    'data:text/html,<title>a,b,c</title>',
-  );
+  const document = await new ResourceLoader(
+    'https://example.com/',
+  ).loadDocument('data:text/html,<title>a,b,c</title>');
   expect(getTitle(document)).toBe('a,b,c');
 });
 
@@ -248,4 +258,92 @@ it.each([
   ['..a/b.html', '/work/output/..a/b.html'],
 ])('resolves an output path: %s', (localPath, expected) => {
   expect(resolveOutputPath('/work/output', localPath)).toBe(expected);
+});
+
+it.each([
+  ['another host', 'http://internal.example/admin'],
+  ['another port', 'https://example.com:8443/admin'],
+  ['another scheme', 'file:///etc/passwd'],
+])('refuses to follow a redirect to %s', async (_, location) => {
+  const fetch = stubFetch('secret', 'text/html', {
+    'https://example.com/a.png': location,
+  });
+  await expect(
+    new ResourceLoader('https://example.com/').fetch(
+      'https://example.com/a.png',
+    ),
+  ).rejects.toThrow('Refused to follow the redirect');
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0][1]?.redirect).toBe('manual');
+});
+
+it('follows a redirect to HTTPS on the same host', async () => {
+  stubFetch('<img src="a.png">', 'text/html', {
+    'http://example.com/': 'https://example.com/',
+  });
+  const loader = new ResourceLoader('http://example.com/');
+  const document = await loader.loadDocument('http://example.com/');
+  expect(document.url).toBe('https://example.com/');
+  expect(loader.contains('https://example.com/a.png')).toBe(true);
+});
+
+it('stops following a redirect loop', async () => {
+  const fetch = stubFetch('', 'text/html', {
+    'https://example.com/a': '/a',
+  });
+  await expect(
+    new ResourceLoader('https://example.com/').fetch('https://example.com/a'),
+  ).rejects.toThrow('Refused to follow the redirect');
+  expect(fetch).toHaveBeenCalledTimes(21);
+});
+
+it.each([
+  'file:///etc/passwd',
+  'https://other.example/a.json',
+  'https://example.com.other.example/',
+])('refuses to load a resource outside of the root: %s', async (url) => {
+  const fetch = stubFetch('secret');
+  await expect(
+    new ResourceLoader('https://example.com/book/').fetch(url),
+  ).rejects.toThrow('Refused to load a resource outside of');
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('limits the depth of nested frames', async () => {
+  const fetch = vi.fn<(url: string) => Promise<Response>>((url) => {
+    const index = Number(new URL(url).searchParams.get('n'));
+    return Promise.resolve(
+      new Response(`<iframe src="/?n=${index + 1}"></iframe>`, {
+        headers: { 'content-type': 'text/html' },
+      }),
+    );
+  });
+  vi.stubGlobal('fetch', fetch);
+  const loader = new ResourceLoader('https://example.com/');
+  const document = await loader.loadDocument('https://example.com/');
+  await loader.fetchSubresources(document);
+  expect(fetch).toHaveBeenCalledTimes(16);
+});
+
+it('does not take the query of a URL as a path', async () => {
+  stubFetch('a', 'image/png');
+  const loader = new ResourceLoader('https://example.com/');
+  await loader.fetch('https://example.com/a.png?b/../c.json');
+  const outputDir = fs.mkdtempSync(upath.join(os.tmpdir(), 'vs-loader-'));
+  const saved = await loader.save({ outputDir, onError: () => {} });
+  expect(saved.map(({ url }) => url)).toEqual(['a.png?b%2F..%2Fc.json']);
+  expect(fs.readdirSync(outputDir)).toEqual(['a.png?b%2F..%2Fc.json']);
+});
+
+it('rejects an output path behind a symbolic link', () => {
+  const dir = fs.mkdtempSync(upath.join(os.tmpdir(), 'vs-loader-'));
+  const outputDir = upath.join(dir, 'output');
+  fs.mkdirSync(outputDir);
+  fs.symlinkSync(dir, upath.join(outputDir, 'link'));
+  expect(() => resolveOutputPath(outputDir, 'link/a.html')).toThrow(
+    'outside of the output directory',
+  );
+  expect(resolveOutputPath(outputDir, 'a/b.html')).toBe(
+    upath.join(outputDir, 'a/b.html'),
+  );
 });

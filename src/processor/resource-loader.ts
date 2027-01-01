@@ -41,33 +41,84 @@ const REQUEST_HEADERS = {
   'Accept-Language': 'en',
 };
 
-// Resources outside of this URL cannot be mapped to the output directory
-export function getRootUrl(entryUrl: string): string {
-  if (entryUrl.startsWith('data:')) {
-    return DATA_URL_ORIGIN;
-  }
-  return new URL(/^https?:/iv.test(entryUrl) ? '/' : '.', entryUrl).href;
+// A server that is malicious or broken must not be able to keep the build
+// running or to exhaust the memory and the disk
+const MAX_RESOURCES = 10_000;
+const MAX_TOTAL_BYTES = 1024 ** 3;
+const MAX_NESTING_DEPTH = 16;
+const MAX_REDIRECTS = 20;
+const REQUEST_TIMEOUT = 120_000;
+
+declare const outputPathBrand: unique symbol;
+// A path known to be inside of the output directory. Fetched resources are
+// written only to paths of this type.
+export type OutputPath = string & { readonly [outputPathBrand]: true };
+
+function toUrl(src: string): URL {
+  return isValidUri(src) ? new URL(src) : pathToFileURL(src);
 }
 
+// Resources outside of this URL cannot be mapped to the output directory
+function getRootUrl(entryUrl: URL): URL {
+  if (entryUrl.protocol === 'data:') {
+    return new URL(DATA_URL_ORIGIN);
+  }
+  return new URL(/^https?:$/v.test(entryUrl.protocol) ? '/' : '.', entryUrl);
+}
+
+// Servers commonly redirect HTTP to HTTPS on the same host
+const getSchemeGroup = ({ protocol }: URL) =>
+  protocol === 'https:' ? 'http:' : protocol;
+
 // File names can also start with dots, such as `...draft.html`
-export function isParentPath(relPath: string): boolean {
+function isParentPath(relPath: string): boolean {
   return /^\.\.(?:\/|$)/v.test(relPath);
 }
 
+// Resolves the symbolic links of the part that exists
+function resolveRealPath(target: string): string {
+  const rest: string[] = [];
+  let current = target;
+  for (;;) {
+    try {
+      return upath.join(fs.realpathSync(current), ...rest);
+    } catch {
+      const parent = upath.dirname(current);
+      if (parent === current) {
+        return target;
+      }
+      rest.unshift(upath.basename(current));
+      current = parent;
+    }
+  }
+}
+
 // Backslashes encoded in a URL become path separators once decoded, so a URL
-// under the root can still point outside of the output directory
+// under the root can still point outside of the output directory. A symbolic
+// link inside of the output directory can point outside of it as well.
 export function resolveOutputPath(
   outputDir: string,
   localPath: string,
-): string {
+): OutputPath {
   const outputPath = upath.join(outputDir, localPath);
   const relPath = upath.relative(outputDir, outputPath);
-  if (relPath === '' || isParentPath(relPath)) {
+  if (
+    relPath === '' ||
+    isParentPath(relPath) ||
+    isParentPath(
+      upath.relative(resolveRealPath(outputDir), resolveRealPath(outputPath)),
+    )
+  ) {
     throw new Error(
       `Refused to access a path outside of the output directory: ${localPath}`,
     );
   }
-  return outputPath;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the only place that creates the branded type
+  return outputPath as OutputPath;
+}
+
+function writeResource(outputPath: OutputPath, body: Buffer): void {
+  writeFileIfChanged(outputPath, body);
 }
 
 export function parseMimeType(
@@ -179,10 +230,39 @@ function getFetchErrorReason(error: unknown): string {
   return (cause instanceof Error && cause.message) || message;
 }
 
+async function readBody(
+  response: Response,
+  consume: (size: number) => void,
+): Promise<Buffer> {
+  const chunks: Uint8Array[] = [];
+  const reader = response.body?.getReader();
+  try {
+    for (;;) {
+      // oxlint-disable-next-line no-await-in-loop -- chunks are read in order
+      const result = await reader?.read();
+      if (!result || result.done) {
+        break;
+      }
+      consume(result.value.byteLength);
+      chunks.push(result.value);
+    }
+  } catch (error) {
+    void reader?.cancel().catch(() => {});
+    throw error;
+  }
+  return Buffer.concat(chunks);
+}
+
+interface RequestPolicy {
+  isAllowed: (url: string) => boolean;
+  consume: (size: number) => void;
+}
+
 async function requestResource(
   url: string,
   referrer: string | undefined,
   accept: string,
+  { isAllowed, consume }: RequestPolicy,
 ): Promise<FetchedResource> {
   if (url.startsWith('file:')) {
     Logger.debug(`Fetching resource: ${url}`);
@@ -197,16 +277,43 @@ async function requestResource(
       { cause: error },
     );
   };
-  const response = await fetch(requestUrl, {
-    headers: { ...REQUEST_HEADERS, Accept: accept },
-    ...(referrer && { referrer }),
-  }).catch(rethrow);
+  // Redirects are followed here because fetch would follow them to any
+  // destination, such as the hosts of the internal network
+  let currentUrl = requestUrl;
+  let response: Response;
+  for (let redirects = 0; ; redirects++) {
+    // oxlint-disable-next-line no-await-in-loop -- each request depends on the previous response
+    response = await fetch(currentUrl, {
+      headers: { ...REQUEST_HEADERS, Accept: accept },
+      ...(referrer && { referrer }),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+    }).catch(rethrow);
+    const location = [301, 302, 303, 307, 308].includes(response.status)
+      ? URL.parse(response.headers.get('location') ?? '', currentUrl)
+      : null;
+    if (!location) {
+      break;
+    }
+    void response.body?.cancel().catch(() => {});
+    const nextUrl = removeUrlCredentials(location.href);
+    if (
+      redirects >= MAX_REDIRECTS ||
+      !/^https?:$/v.test(location.protocol) ||
+      !isAllowed(nextUrl)
+    ) {
+      throw new Error(
+        `Resource was not loaded. Refused to follow the redirect to ${nextUrl} (${requestUrl})`,
+      );
+    }
+    currentUrl = nextUrl;
+  }
   if (!response.ok) {
     throw new Error(
       `Resource was not loaded. Status: ${response.status} (${requestUrl})`,
     );
   }
-  const responseUrl = new URL(response.url || requestUrl);
+  const responseUrl = new URL(currentUrl);
   // Relative URLs must keep matching the root URL, which has the credentials
   const { origin, username, password } = new URL(url);
   if (responseUrl.origin === origin) {
@@ -215,7 +322,7 @@ async function requestResource(
   }
   return {
     url: responseUrl.href,
-    body: Buffer.from(await response.arrayBuffer().catch(rethrow)),
+    body: await readBody(response, consume).catch(rethrow),
     contentType: extractContentType(response.headers.get('content-type')),
   };
 }
@@ -245,11 +352,74 @@ function parseDocument(resource: FetchedResource, src: string): HtmlDocument {
 
 export class ResourceLoader {
   #resources = new Map<string, Promise<FetchedResource>>();
+  #rootUrl: URL;
+  #isFetchable: boolean;
+  #requestCount = 0;
+  #totalBytes = 0;
+  #warned = false;
+
+  // Every resource is loaded from and saved under the directory of the entry,
+  // or under its host when the entry is a remote one
+  constructor(entry: string) {
+    const entryUrl = toUrl(entry);
+    this.#rootUrl = getRootUrl(entryUrl);
+    this.#isFetchable = entryUrl.protocol !== 'data:';
+  }
 
   static #toKey(url: string): string {
     const key = new URL(url);
     key.hash = '';
     return key.href;
+  }
+
+  #isUnderRoot(url: string): boolean {
+    const target = URL.parse(url);
+    return (
+      !!target &&
+      getSchemeGroup(target) === getSchemeGroup(this.#rootUrl) &&
+      target.host === this.#rootUrl.host &&
+      target.pathname.startsWith(this.#rootUrl.pathname)
+    );
+  }
+
+  contains(url: string): boolean {
+    return this.#isFetchable && this.#isUnderRoot(url);
+  }
+
+  #warnLimit(message: string): void {
+    if (!this.#warned) {
+      this.#warned = true;
+      Logger.logWarn(`${message} The rest of the resources are skipped.`);
+    }
+  }
+
+  #consume(size: number): void {
+    this.#totalBytes += size;
+    if (this.#totalBytes > MAX_TOTAL_BYTES) {
+      this.#warnLimit('The resources are too large.');
+      throw new Error('The size limit of the resources was exceeded');
+    }
+  }
+
+  #request(
+    key: string,
+    referrer: string | undefined,
+    accept: string,
+  ): Promise<FetchedResource> {
+    if (!this.contains(key)) {
+      return Promise.reject(
+        new Error(
+          `Refused to load a resource outside of ${removeUrlCredentials(this.#rootUrl.href)}: ${removeUrlCredentials(key)}`,
+        ),
+      );
+    }
+    this.#requestCount++;
+    return requestResource(key, referrer, accept, {
+      isAllowed: (url) => this.contains(url),
+      consume: (size) => {
+        this.#consume(size);
+      },
+    });
   }
 
   fetch(
@@ -262,7 +432,17 @@ export class ResourceLoader {
     if (cached) {
       return cached;
     }
-    const resource = requestResource(
+    if (this.#requestCount >= MAX_RESOURCES) {
+      this.#warnLimit('There are too many resources.');
+      // Not kept, so that the resources over the limit are not reported one
+      // by one when the others are saved
+      const rejected = Promise.reject<FetchedResource>(
+        new Error('The number limit of the resources was exceeded'),
+      );
+      rejected.catch(() => {});
+      return rejected;
+    }
+    const resource = this.#request(
       key,
       referrer && /^https?:/v.test(referrer) ? referrer : undefined,
       accept,
@@ -278,7 +458,7 @@ export class ResourceLoader {
   }
 
   async loadDocument(src: string): Promise<HtmlDocument> {
-    const url = isValidUri(src) ? new URL(src) : pathToFileURL(src);
+    const url = toUrl(src);
     if (url.protocol === 'data:') {
       const separator = url.href.indexOf(',');
       const body = Buffer.from(
@@ -298,17 +478,24 @@ export class ResourceLoader {
 
   async fetchSubresources(
     document: HtmlDocument,
-    isTarget: (url: string) => boolean,
     visitedDocuments = new Set([document.url]),
+    depth = 0,
   ): Promise<void> {
     const baseUrl = getBaseUrl(document);
+    const isNestable = (nestingDepth: number) => {
+      if (nestingDepth < MAX_NESTING_DEPTH) {
+        return true;
+      }
+      this.#warnLimit('The resources are nested too deeply.');
+      return false;
+    };
 
     const fetchFrom = async (
       specifier: string | undefined,
       base: string,
     ): Promise<FetchedResource | undefined> => {
       const url = specifier && resolveFetchableUrl(specifier, base);
-      if (!url || !isTarget(url)) {
+      if (!url || !this.contains(url)) {
         return undefined;
       }
       try {
@@ -319,25 +506,40 @@ export class ResourceLoader {
     };
 
     const visitedStylesheets = new Set<string>();
-    const fetchImports = async (code: string, base: string): Promise<void> => {
+    const fetchImports = async (
+      code: string,
+      base: string,
+      importDepth: number,
+    ): Promise<void> => {
       await Promise.all(
         collectCssImportSpecifiers(code).map((specifier) =>
-          fetchStylesheet(specifier, base),
+          fetchStylesheet(specifier, base, importDepth),
         ),
       );
     };
     const fetchStylesheet = async (
       specifier: string | undefined,
       base: string,
+      importDepth: number,
     ): Promise<void> => {
+      if (!isNestable(importDepth)) {
+        return;
+      }
       const resource = await fetchFrom(specifier, base);
       if (resource && !visitedStylesheets.has(resource.url)) {
         visitedStylesheets.add(resource.url);
-        await fetchImports(resource.body.toString('utf8'), resource.url);
+        await fetchImports(
+          resource.body.toString('utf8'),
+          resource.url,
+          importDepth + 1,
+        );
       }
     };
 
     const fetchFrame = async (specifier: string | undefined): Promise<void> => {
+      if (!isNestable(depth + 1)) {
+        return;
+      }
       const resource = await fetchFrom(specifier, baseUrl);
       if (!resource || visitedDocuments.has(resource.url)) {
         return;
@@ -351,7 +553,7 @@ export class ResourceLoader {
         Logger.debug('Skipped the subresources of a frame', error);
         return;
       }
-      await this.fetchSubresources(frameDocument, isTarget, visitedDocuments);
+      await this.fetchSubresources(frameDocument, visitedDocuments, depth + 1);
     };
 
     const tasks: Promise<unknown>[] = [];
@@ -363,11 +565,13 @@ export class ResourceLoader {
               getAttribute(element, 'rel') ?? '',
             )
           ) {
-            tasks.push(fetchStylesheet(getAttribute(element, 'href'), baseUrl));
+            tasks.push(
+              fetchStylesheet(getAttribute(element, 'href'), baseUrl, 0),
+            );
           }
           break;
         case 'style':
-          tasks.push(fetchImports(getTextContent(element), baseUrl));
+          tasks.push(fetchImports(getTextContent(element), baseUrl, 0));
           break;
         case 'img':
           tasks.push(fetchFrom(getAttribute(element, 'src'), baseUrl));
@@ -384,11 +588,9 @@ export class ResourceLoader {
   }
 
   async save({
-    rootUrl,
     outputDir,
     onError,
   }: {
-    rootUrl: string;
     outputDir: string;
     onError: (error: Error) => void;
   }): Promise<{ url: string; encodingFormat?: string | undefined }[]> {
@@ -397,19 +599,26 @@ export class ResourceLoader {
       if (mimeType === 'text/html' && !/\.html?$/v.test(url.pathname)) {
         url.pathname = `${url.pathname.replace(/\/$/v, '')}/index.html`;
       }
-      return decodeURI(upath.relative(rootUrl, url.href));
+      // The query is a part of the file name, so it must not be taken as a path
+      const query = decodeURI(url.search).replaceAll(
+        /[\/\\]/gv,
+        encodeURIComponent,
+      );
+      return (
+        decodeURI(url.pathname.slice(this.#rootUrl.pathname.length)) + query
+      );
     };
 
     const savedResources = await Promise.all(
       [...this.#resources].map(async ([url, promise]) => {
-        if (!url.startsWith(rootUrl)) {
+        if (!this.#isUnderRoot(url)) {
           return [];
         }
         try {
           const { body, contentType } = await promise;
           const encodingFormat = parseMimeType(contentType)?.essence;
           const localPath = toLocalPath(url, encodingFormat);
-          writeFileIfChanged(resolveOutputPath(outputDir, localPath), body);
+          writeResource(resolveOutputPath(outputDir, localPath), body);
           return [{ url: localPath, encodingFormat }];
         } catch (error) {
           onError(toError(error));
@@ -422,5 +631,5 @@ export class ResourceLoader {
 }
 
 export function loadDocument(src: string): Promise<HtmlDocument> {
-  return new ResourceLoader().loadDocument(src);
+  return new ResourceLoader(src).loadDocument(src);
 }

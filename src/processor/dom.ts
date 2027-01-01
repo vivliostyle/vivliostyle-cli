@@ -45,15 +45,97 @@ export function parseHtml(html: string, url = 'about:blank'): HtmlDocument {
   return { root: parse(html, parserOptions), contentType: 'text/html', url };
 }
 
+// Entities can be referred to any number of times, so a small document could
+// otherwise expand to a huge one
+const MAX_ENTITY_EXPANSION = 1_000_000;
+
+// Reads the declaration in a single pass. Regular expressions that look for
+// the end of each literal take quadratic time for literals left unclosed.
 function parseDoctype(doctype: string) {
-  const matched = doctype.match(
-    /^\s*(?<name>[^\s\[>]+)(?:\s+(?:public\s+(?<publicQuote>["'])(?<publicId>.*?)\k<publicQuote>|system))?(?:\s+(?<systemQuote>["'])(?<systemId>.*?)\k<systemQuote>)?/isv,
-  );
-  return {
-    name: matched?.groups?.name ?? 'html',
-    publicId: matched?.groups?.publicId ?? '',
-    systemId: matched?.groups?.systemId ?? '',
+  let position = 0;
+  const skipSpaces = () => {
+    while (/\s/v.test(doctype[position] ?? '')) {
+      position++;
+    }
   };
+  const readWord = () => {
+    const start = position;
+    while (position < doctype.length && !/[\s"'\[>]/v.test(doctype[position])) {
+      position++;
+    }
+    return doctype.slice(start, position);
+  };
+  const readLiteral = () => {
+    const quote = doctype[position];
+    if (quote !== '"' && quote !== "'") {
+      return null;
+    }
+    const end = doctype.indexOf(quote, position + 1);
+    if (end === -1) {
+      position = doctype.length;
+      return null;
+    }
+    const value = doctype.slice(position + 1, end);
+    position = end + 1;
+    return value;
+  };
+
+  skipSpaces();
+  const name = readWord() || 'html';
+  skipSpaces();
+  const keyword = readWord().toLowerCase();
+  let publicId = '';
+  let systemId = '';
+  if (keyword === 'public') {
+    skipSpaces();
+    publicId = readLiteral() ?? '';
+  }
+  if (keyword === 'public' || keyword === 'system') {
+    skipSpaces();
+    systemId = readLiteral() ?? '';
+  }
+
+  const entities: [name: string, value: string][] = [];
+  const skipPast = (terminator: string) => {
+    const end = doctype.indexOf(terminator, position);
+    position = end === -1 ? doctype.length : end + terminator.length;
+  };
+  skipPast('[');
+  while (position < doctype.length) {
+    skipPast('<');
+    if (doctype.startsWith('!--', position)) {
+      skipPast('-->');
+      continue;
+    }
+    if (doctype.startsWith('?', position)) {
+      skipPast('?>');
+      continue;
+    }
+    if (/^!ENTITY\s/v.test(doctype.slice(position, position + 8))) {
+      position += 7;
+      skipSpaces();
+      const entity = readWord();
+      skipSpaces();
+      const value = readLiteral();
+      skipSpaces();
+      // Parameter entities and external entities are not supported
+      if (
+        entity &&
+        !entity.includes('%') &&
+        value !== null &&
+        doctype[position] === '>'
+      ) {
+        entities.push([entity, value]);
+      }
+    }
+    // The literals of a declaration can include `>`
+    while (position < doctype.length && doctype[position] !== '>') {
+      if (readLiteral() === null && position < doctype.length) {
+        position++;
+      }
+    }
+  }
+  return { name, publicId, systemId, entities };
 }
 
 export function parseXhtml(xml: string, url = 'about:blank'): HtmlDocument {
@@ -75,6 +157,21 @@ export function parseXhtml(xml: string, url = 'about:blank'): HtmlDocument {
     }
   };
 
+  let expandedLength = 0;
+  const defineEntity = (entity: string, value: string) => {
+    Object.defineProperty(parser.ENTITIES, entity, {
+      enumerable: true,
+      get: () => {
+        expandedLength += value.length;
+        if (expandedLength > MAX_ENTITY_EXPANSION) {
+          throw new Error(
+            `The entities of the document expand to too much text: ${removeUrlCredentials(url)}`,
+          );
+        }
+        return value;
+      },
+    });
+  };
   const parser = new SaxesParser({
     xmlns: true,
     defaultXMLVersion: '1.0',
@@ -85,13 +182,11 @@ export function parseXhtml(xml: string, url = 'about:blank'): HtmlDocument {
     throw error;
   });
   parser.on('doctype', (doctype) => {
-    const { name, publicId, systemId } = parseDoctype(doctype);
+    const { name, publicId, systemId, entities } = parseDoctype(doctype);
     defaultTreeAdapter.setDocumentType(root, name, publicId, systemId);
-    for (const [, entity, , value] of doctype.matchAll(
-      /<!ENTITY\s+([^\s%]+)\s+(["'])(.*?)\2\s*>/gsv,
-    )) {
+    for (const [entity, value] of entities) {
       if (!(entity in parser.ENTITIES)) {
-        parser.ENTITIES[entity] = value;
+        defineEntity(entity, value);
       }
     }
   });
@@ -188,6 +283,17 @@ function toDomNode(node: HtmlNode): object {
   }
   if (defaultTreeAdapter.isDocumentTypeNode(node)) {
     const { name, publicId, systemId } = node;
+    // w3c-xmlserializer writes these as they are, between double quotes, so
+    // they could close the declaration and be followed by any markup
+    if (
+      !/^[:A-Z_a-z\u{80}-\u{10FFFF}][\-.\w:\u{80}-\u{10FFFF}]*$/v.test(name) ||
+      !/^[\n\r !#-%'-;=?-Z_a-z]*$/v.test(publicId) ||
+      systemId.includes('"')
+    ) {
+      throw new Error(
+        'The document type declaration cannot be serialized as XML',
+      );
+    }
     return { nodeType: 10, name, publicId, systemId };
   }
   if ('childNodes' in node) {

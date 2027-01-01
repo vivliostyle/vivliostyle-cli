@@ -47,7 +47,6 @@ import {
 } from './html.js';
 import { processMarkdown } from './markdown.js';
 import {
-  getRootUrl,
   loadDocument,
   parseMimeType,
   ResourceLoader,
@@ -273,7 +272,7 @@ export async function transformManuscript(
     resourceUrl = /^https?:/v.test(source.href)
       ? source.href
       : `${rootUrl}${source.href}`;
-    resourceLoader = new ResourceLoader();
+    resourceLoader = new ResourceLoader(resourceUrl);
     try {
       content = await resourceLoader.loadDocument(resourceUrl);
     } catch (error) {
@@ -289,10 +288,7 @@ export async function transformManuscript(
         `The content is not an HTML document: ${removeUrlCredentials(resourceUrl)}`,
       );
     }
-    const resourceRootUrl = getRootUrl(resourceUrl);
-    await resourceLoader.fetchSubresources(content, (url) =>
-      url.startsWith(resourceRootUrl),
-    );
+    await resourceLoader.fetchSubresources(content);
     normalizeCharsetDeclarations(content);
     content = await processManuscriptHtml(content, {
       style,
@@ -369,7 +365,6 @@ export async function transformManuscript(
     const resource = await resourceLoader.fetch(resourceUrl);
     resourceLoader.setResource(resourceUrl, { ...resource, body: htmlBuffer });
     await resourceLoader.save({
-      rootUrl: getRootUrl(resourceUrl),
       outputDir: source.rootDir,
       onError: (error) => {
         Logger.logError(`Failed to fetch resources: ${error}`);

@@ -140,3 +140,47 @@ it('renames an element with its attributes and children kept in place', () => {
     '<html><head></head><body>a<nav id="x"><i><b>1</b>2</i>c</nav>d<hr></body></html>',
   );
 });
+
+it.each([
+  `<!DOCTYPE html PUBLIC '"><script xmlns="http://www.w3.org/1999/xhtml"/><!--' 'a'>`,
+  `<!DOCTYPE html SYSTEM 'a"><script xmlns="http://www.w3.org/1999/xhtml"/><!--'>`,
+])('refuses to serialize a doctype that injects markup: %s', (doctype) => {
+  const document = parseXhtml(
+    `${doctype}<html xmlns="http://www.w3.org/1999/xhtml"/>`,
+  );
+  expect(() => serializeXhtml(document)).toThrow('document type declaration');
+});
+
+it('refuses to serialize an HTML doctype that injects markup as XML', () => {
+  const document = parseHtml(`<!DOCTYPE html PUBLIC '"><script>a</script>'>`);
+  expect(() => serializeXhtml(document)).toThrow('document type declaration');
+});
+
+it('reads the entities of the internal subset', () => {
+  const document = parseXhtml(
+    `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "a.dtd" [
+      <!-- <!ENTITY a "comment"> -->
+      <!ELEMENT a (#PCDATA)>
+      <!ENTITY % b "parameter">
+      <!ENTITY c SYSTEM "external">
+      <!ENTITY a "1 > 0">
+      <!ENTITY a 'again'>
+    ]><html xmlns="http://www.w3.org/1999/xhtml"><head><title>&a;</title></head></html>`,
+  );
+  expect(getTitle(document)).toBe('1 > 0');
+  expect(serializeXhtml(document)).toContain(
+    '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "a.dtd">',
+  );
+});
+
+it('limits the text that entities expand to', () => {
+  const xml = `<!DOCTYPE html [<!ENTITY a "${'a'.repeat(10_000)}">]><html xmlns="http://www.w3.org/1999/xhtml">${'&a;'.repeat(200)}</html>`;
+  expect(() => parseXhtml(xml)).toThrow('expand to too much text');
+});
+
+it('reads unclosed entity declarations in linear time', () => {
+  const xml = `<!DOCTYPE html [${`<!ENTITY a "b'>`.repeat(30_000)}]><html xmlns="http://www.w3.org/1999/xhtml"/>`;
+  const start = performance.now();
+  parseXhtml(xml);
+  expect(performance.now() - start).toBeLessThan(2000);
+});
