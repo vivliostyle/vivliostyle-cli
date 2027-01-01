@@ -1,8 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 
 import type {
   BrowserPlatform,
-  InstalledBrowser,
   Browser as SupportedBrowser,
 } from '@puppeteer/browsers';
 import type {
@@ -366,10 +366,18 @@ async function cleanupOutdatedBrowsers() {
         // during downloads and should be deleted.
         if (
           !stat.isDirectory() ||
+          entry.startsWith('.removing-') ||
           Date.now() - stat.mtimeMs > 7 * 24 * 60 * 60 * 1000
         ) {
           Logger.debug(`Removing outdated browser at ${entryPath}`);
-          await fs.promises.rm(entryPath, { recursive: true, force: true });
+          // Recursive removal is not atomic, so move the entry away first to
+          // avoid leaving a partially removed browser that looks usable.
+          const removingPath = upath.join(
+            browsersDir,
+            `.removing-${randomUUID()}`,
+          );
+          await fs.promises.rename(entryPath, removingPath);
+          await fs.promises.rm(removingPath, { recursive: true, force: true });
         }
       } catch (error) {
         const thrownError = toError(error);
@@ -381,30 +389,32 @@ async function cleanupOutdatedBrowsers() {
   }
 }
 
-export async function getExecutableBrowserPath({
+export async function resolveBrowserBuild({
   type,
   tag,
-}: ResolvedTaskConfig['browser']): Promise<string> {
+}: ResolvedTaskConfig['browser']): Promise<{
+  buildId: string;
+  executablePath: string;
+}> {
   const browsers = await importNodeModule('@puppeteer/browsers');
   const buildId = await resolveBuildId({ type, tag, browsers });
-  return browsers.computeExecutablePath({
+  const executablePath = browsers.computeExecutablePath({
     cacheDir: getPuppeteerCacheDir(),
     browser: browserEnumMap[type],
     buildId,
   });
+  return { buildId, executablePath };
 }
 
 function checkBrowserAvailability(path: string): boolean {
   return fs.existsSync(path);
 }
 
-async function downloadBrowser({
-  type,
-  tag,
-}: ResolvedTaskConfig['browser']): Promise<string> {
+async function downloadBrowser(
+  { type, tag }: ResolvedTaskConfig['browser'],
+  { buildId, executablePath }: { buildId: string; executablePath: string },
+): Promise<void> {
   const browsers = await importNodeModule('@puppeteer/browsers');
-  const buildId = await resolveBuildId({ type, tag, browsers });
-  let installedBrowser: InstalledBrowser | undefined;
 
   if (isInContainer()) {
     const defaultBrowserVersion = getDefaultBrowserTag('chrome');
@@ -412,18 +422,48 @@ async function downloadBrowser({
       `The container you are using already includes a browser (chrome@${defaultBrowserVersion}); however, the specified browser ${type}@${tag} was not found. Downloading the browser inside the container may take a long time. Consider using a container image that includes the required browser version.`,
     );
   }
-  {
-    using _ = Logger.suspendLogging(
-      'Rendering browser is not installed yet. Downloading now.',
-    );
-    installedBrowser = await browsers.install({
-      cacheDir: getPuppeteerCacheDir(),
-      browser: browserEnumMap[type],
-      buildId,
-      downloadProgressCallback: 'default',
+
+  const browsersDir = upath.join(getPuppeteerCacheDir(), browserEnumMap[type]);
+  fs.mkdirSync(browsersDir, { recursive: true });
+  // Install in a directory of its own so that interrupted or concurrent
+  // installations never expose an incomplete browser at the final path.
+  const stagingDir = fs.mkdtempSync(upath.join(browsersDir, '.installing-'));
+  registerCleanupHandler('Removing the browser staging directory', () => {
+    // A child process may still be extracting files, so retry the removal.
+    fs.rmSync(stagingDir, { recursive: true, force: true, maxRetries: 3 });
+  });
+
+  using _ = Logger.suspendLogging(
+    'Rendering browser is not installed yet. Downloading now.',
+  );
+  const { path: stagedPath } = await browsers.install({
+    cacheDir: stagingDir,
+    browser: browserEnumMap[type],
+    buildId,
+    downloadProgressCallback: 'default',
+  });
+  const destination = upath.join(browsersDir, upath.basename(stagedPath));
+  const moveToDestination = () => fs.promises.rename(stagedPath, destination);
+  try {
+    // Try this before moving anything away, because the destination may be a
+    // complete browser that another process has just installed.
+    await moveToDestination().catch(async (error: unknown) => {
+      if (checkBrowserAvailability(executablePath)) {
+        throw error;
+      }
+      // Versions that extracted in place may have left an incomplete browser.
+      // If it cannot be moved away, the next rename fails.
+      await fs.promises
+        .rename(destination, upath.join(stagingDir, 'incomplete'))
+        .catch(() => {});
+      await moveToDestination();
     });
+  } catch (error) {
+    // Another process may have installed the same build in the meantime.
+    if (!checkBrowserAvailability(executablePath)) {
+      throw error;
+    }
   }
-  return installedBrowser.executablePath;
 }
 
 async function resolveExecutableBrowser(
@@ -446,12 +486,13 @@ async function resolveExecutableBrowser(
     );
     executableBrowser = '/usr/bin/chromium';
   } else {
-    executableBrowser = await getExecutableBrowserPath(browserConfig);
+    const build = await resolveBrowserBuild(browserConfig);
+    executableBrowser = build.executablePath;
     Logger.debug(`Using default browser: ${executableBrowser}`);
     if (!checkBrowserAvailability(executableBrowser)) {
       // The browser isn't downloaded first time starting CLI so try to download it
       await cleanupOutdatedBrowsers();
-      await downloadBrowser(browserConfig);
+      await downloadBrowser(browserConfig, build);
     }
   }
   return executableBrowser;

@@ -14,7 +14,6 @@ import {
 } from './command-util.js';
 
 const mockedBrowserModule = vi.hoisted(() => ({
-  getExecutableBrowserPath: vi.fn<() => string>().mockReturnValue('myBrowser'),
   launchPreview: vi
     .fn<(options: { url: string }) => Promise<unknown>>()
     .mockResolvedValue({
