@@ -26,20 +26,8 @@ import {
   ThemeCssResolver,
   transformCssImports,
 } from '../processor/css.js';
-import {
-  appendChild,
-  createElement,
-  findElement,
-  getAttribute,
-  getBaseUrl,
-  getDocumentElement,
-  getHead,
-  getParentElement,
-  getTitle,
-  type HtmlDocument,
-  serializeDocument,
-  walkElements,
-} from '../processor/dom.js';
+import * as dom from '../processor/dom.js';
+import type { HtmlDocument } from '../processor/dom.js';
 import { fetchLinkedPublicationManifest } from '../processor/html.js';
 import {
   loadDocument,
@@ -387,20 +375,20 @@ export async function retrieveWebbookEntry({
   };
   const responsiveImageUrls = new Set<string>();
   const collectResponsiveImages = (target: HtmlDocument) => {
-    const baseUrl = getBaseUrl(target);
+    const baseUrl = dom.getBaseUrl(target);
     // Collect every candidate so the reading system can choose one later.
-    for (const element of walkElements(target.root)) {
+    for (const element of dom.walkElements(target.root)) {
       if (
         element.tagName !== 'img' &&
         !(
           element.tagName === 'source' &&
-          getParentElement(element)?.tagName === 'picture'
+          dom.getParentElement(element)?.tagName === 'picture'
         )
       ) {
         continue;
       }
       for (const candidate of parseSrcsetUrls(
-        getAttribute(element, 'srcset') ?? '',
+        dom.getAttribute(element, 'srcset') ?? '',
       )) {
         const url = URL.parse(candidate, baseUrl);
         if (!url) {
@@ -500,17 +488,17 @@ export async function supplyWebPublicationManifestForWebbook({
 }): Promise<PublicationManifest> {
   Logger.debug(`Generating publication manifest from HTML: ${entryHtmlFile}`);
   const document = await loadDocument(entryHtmlFile);
-  const authorEl = findElement(
+  const authorEl = dom.findElement(
     document,
-    (el) => el.tagName === 'meta' && getAttribute(el, 'name') === 'author',
+    (el) => el.tagName === 'meta' && dom.getAttribute(el, 'name') === 'author',
   );
   const language =
     config.language ||
-    getAttribute(getDocumentElement(document), 'lang') ||
+    dom.getAttribute(dom.getDocumentElement(document), 'lang') ||
     undefined;
-  const title = config.title || getTitle(document);
+  const title = config.title || dom.getTitle(document);
   const author =
-    config.author || (authorEl && getAttribute(authorEl, 'content')) || '';
+    config.author || (authorEl && dom.getAttribute(authorEl, 'content')) || '';
 
   const entry = upath.relative(outputDir, entryHtmlFile);
   const allFiles = await glob('**', {
@@ -530,9 +518,9 @@ export async function supplyWebPublicationManifestForWebbook({
     },
   );
   sortManifestResources(manifest);
-  appendChild(
-    getHead(document),
-    createElement('link', {
+  dom.appendChild(
+    dom.getHead(document),
+    dom.createElement('link', {
       rel: 'publication',
       type: 'application/ld+json',
       href: upath.relative(
@@ -543,7 +531,7 @@ export async function supplyWebPublicationManifestForWebbook({
   );
   await fs.promises.writeFile(
     entryHtmlFile,
-    serializeDocument(document),
+    dom.serializeDocument(document),
     'utf8',
   );
 

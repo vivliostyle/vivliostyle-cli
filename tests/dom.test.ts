@@ -3,22 +3,7 @@ import { describe, expect, it } from 'vitest';
 import serializeToXml from 'w3c-xmlserializer';
 
 import { XML_DECLARATION } from '../src/constants.js';
-import {
-  createElement,
-  findAllElements,
-  findElement,
-  getAttribute,
-  getBody,
-  getTitle,
-  parseHtml,
-  parseXhtml,
-  renameElement,
-  serializeHtml,
-  serializeXhtml,
-  setAttribute,
-  setInnerHtml,
-  setTitle,
-} from '../src/processor/dom.js';
+import * as dom from '../src/processor/dom.js';
 
 const virtualConsole = new VirtualConsole();
 
@@ -40,11 +25,11 @@ describe('serialization matches the DOM', () => {
     'no doctype': '<html xmlns="http://www.w3.org/1999/xhtml"><p>a',
   };
   it.each(Object.entries(htmlCases))('HTML: %s', (_, html) => {
-    const dom = new JSDOM(html, { virtualConsole });
-    const document = parseHtml(html);
-    expect(serializeHtml(document)).toBe(dom.serialize());
-    expect(serializeXhtml(document)).toBe(
-      `${XML_DECLARATION}\n${serializeToXml(dom.window.document)}`,
+    const jsdom = new JSDOM(html, { virtualConsole });
+    const document = dom.parseHtml(html);
+    expect(dom.serializeHtml(document)).toBe(jsdom.serialize());
+    expect(dom.serializeXhtml(document)).toBe(
+      `${XML_DECLARATION}\n${serializeToXml(jsdom.window.document)}`,
     );
   });
 
@@ -75,68 +60,73 @@ describe('serialization matches the DOM', () => {
     ),
   };
   it.each(Object.entries(xhtmlCases))('XHTML: %s', (_, xhtml) => {
-    const dom = new JSDOM(xhtml, {
+    const jsdom = new JSDOM(xhtml, {
       contentType: 'application/xhtml+xml',
       virtualConsole,
     });
-    expect(serializeXhtml(parseXhtml(xhtml))).toBe(
-      `${XML_DECLARATION}\n${serializeToXml(dom.window.document)}`,
+    expect(dom.serializeXhtml(dom.parseXhtml(xhtml))).toBe(
+      `${XML_DECLARATION}\n${serializeToXml(jsdom.window.document)}`,
     );
   });
 });
 
 it.each([
-  ['HTML', parseHtml],
-  ['XHTML', parseXhtml],
+  ['HTML', dom.parseHtml],
+  ['XHTML', dom.parseXhtml],
 ])('does not find elements in templates of %s', (_, parseDocument) => {
   const document = parseDocument(
     '<html xmlns="http://www.w3.org/1999/xhtml"><head></head><body><template><h1>a</h1></template><h1>b</h1></body></html>',
   );
-  expect(findAllElements(document, (el) => el.tagName === 'h1')).toHaveLength(
-    1,
-  );
-  expect(serializeXhtml(document)).toContain(
+  expect(
+    dom.findAllElements(document, (el) => el.tagName === 'h1'),
+  ).toHaveLength(1);
+  expect(dom.serializeXhtml(document)).toContain(
     '<template><h1>a</h1></template><h1>b</h1>',
   );
 });
 
 it('rejects malformed XHTML', () => {
-  expect(() => parseXhtml('<html><p></html>')).toThrow('unexpected close tag');
-  expect(() => parseXhtml('<p>&nbsp;</p>', 'file:///a/b.xhtml')).toThrow(
+  expect(() => dom.parseXhtml('<html><p></html>')).toThrow(
+    'unexpected close tag',
+  );
+  expect(() => dom.parseXhtml('<p>&nbsp;</p>', 'file:///a/b.xhtml')).toThrow(
     /^file:\/\/\/a\/b\.xhtml:1:\d+: undefined entity/v,
   );
 });
 
 it('sets the document title without touching SVG titles', () => {
-  const document = parseHtml('<body><svg><title>icon</title></svg>');
-  expect(getTitle(document)).toBe('');
-  setTitle(document, 'a < b');
-  expect(serializeHtml(document)).toBe(
+  const document = dom.parseHtml('<body><svg><title>icon</title></svg>');
+  expect(dom.getTitle(document)).toBe('');
+  dom.setTitle(document, 'a < b');
+  expect(dom.serializeHtml(document)).toBe(
     '<html><head><title>a &lt; b</title></head><body><svg><title>icon</title></svg></body></html>',
   );
-  expect(getTitle(parseHtml('<title>\n a \n b </title>'))).toBe('a b');
+  expect(dom.getTitle(dom.parseHtml('<title>\n a \n b </title>'))).toBe('a b');
 });
 
 it('updates namespaced attributes by their qualified names', () => {
-  const document = parseXhtml(
+  const document = dom.parseXhtml(
     '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="a" xml:lang="ja"/>',
   );
-  const root = findElement(document, (el) => el.tagName === 'html')!;
-  expect(getAttribute(root, 'xml:lang')).toBe('ja');
-  setAttribute(root, 'xml:lang', 'en');
-  setAttribute(root, 'xmlns:epub', 'b');
-  expect(serializeXhtml(document)).toBe(
+  const root = dom.findElement(document, (el) => el.tagName === 'html')!;
+  expect(dom.getAttribute(root, 'xml:lang')).toBe('ja');
+  dom.setAttribute(root, 'xml:lang', 'en');
+  dom.setAttribute(root, 'xmlns:epub', 'b');
+  expect(dom.serializeXhtml(document)).toBe(
     `${XML_DECLARATION}\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="b" xml:lang="en"></html>`,
   );
 });
 
 it('renames an element with its attributes and children kept in place', () => {
-  const document = parseHtml('<body>a<div id="x"><i>b</i>c</div>d');
-  const div = findElement(document, (el) => el.tagName === 'div')!;
-  renameElement(div, 'nav');
-  setInnerHtml(findElement(document, (el) => el.tagName === 'i')!, '<b>1</b>2');
-  getBody(document).childNodes.push(createElement('hr'));
-  expect(serializeHtml(document)).toBe(
+  const document = dom.parseHtml('<body>a<div id="x"><i>b</i>c</div>d');
+  const div = dom.findElement(document, (el) => el.tagName === 'div')!;
+  dom.renameElement(div, 'nav');
+  dom.setInnerHtml(
+    dom.findElement(document, (el) => el.tagName === 'i')!,
+    '<b>1</b>2',
+  );
+  dom.getBody(document).childNodes.push(dom.createElement('hr'));
+  expect(dom.serializeHtml(document)).toBe(
     '<html><head></head><body>a<nav id="x"><i><b>1</b>2</i>c</nav>d<hr></body></html>',
   );
 });
@@ -145,19 +135,25 @@ it.each([
   `<!DOCTYPE html PUBLIC '"><script xmlns="http://www.w3.org/1999/xhtml"/><!--' 'a'>`,
   `<!DOCTYPE html SYSTEM 'a"><script xmlns="http://www.w3.org/1999/xhtml"/><!--'>`,
 ])('refuses to serialize a doctype that injects markup: %s', (doctype) => {
-  const document = parseXhtml(
+  const document = dom.parseXhtml(
     `${doctype}<html xmlns="http://www.w3.org/1999/xhtml"/>`,
   );
-  expect(() => serializeXhtml(document)).toThrow('document type declaration');
+  expect(() => dom.serializeXhtml(document)).toThrow(
+    'document type declaration',
+  );
 });
 
 it('refuses to serialize an HTML doctype that injects markup as XML', () => {
-  const document = parseHtml(`<!DOCTYPE html PUBLIC '"><script>a</script>'>`);
-  expect(() => serializeXhtml(document)).toThrow('document type declaration');
+  const document = dom.parseHtml(
+    `<!DOCTYPE html PUBLIC '"><script>a</script>'>`,
+  );
+  expect(() => dom.serializeXhtml(document)).toThrow(
+    'document type declaration',
+  );
 });
 
 it('reads the entities of the internal subset', () => {
-  const document = parseXhtml(
+  const document = dom.parseXhtml(
     `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "a.dtd" [
       <!-- <!ENTITY a "comment"> -->
       <!ELEMENT a (#PCDATA)>
@@ -167,20 +163,20 @@ it('reads the entities of the internal subset', () => {
       <!ENTITY a 'again'>
     ]><html xmlns="http://www.w3.org/1999/xhtml"><head><title>&a;</title></head></html>`,
   );
-  expect(getTitle(document)).toBe('1 > 0');
-  expect(serializeXhtml(document)).toContain(
+  expect(dom.getTitle(document)).toBe('1 > 0');
+  expect(dom.serializeXhtml(document)).toContain(
     '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "a.dtd">',
   );
 });
 
 it('limits the text that entities expand to', () => {
   const xml = `<!DOCTYPE html [<!ENTITY a "${'a'.repeat(10_000)}">]><html xmlns="http://www.w3.org/1999/xhtml">${'&a;'.repeat(200)}</html>`;
-  expect(() => parseXhtml(xml)).toThrow('expand to too much text');
+  expect(() => dom.parseXhtml(xml)).toThrow('expand to too much text');
 });
 
 it('reads unclosed entity declarations in linear time', () => {
   const xml = `<!DOCTYPE html [${`<!ENTITY a "b'>`.repeat(30_000)}]><html xmlns="http://www.w3.org/1999/xhtml"/>`;
   const start = performance.now();
-  parseXhtml(xml);
+  dom.parseXhtml(xml);
   expect(performance.now() - start).toBeLessThan(2000);
 });

@@ -13,15 +13,8 @@ import {
   writeFileIfChanged,
 } from '../util.js';
 import { collectCssImportSpecifiers } from './css.js';
-import {
-  getAttribute,
-  getBaseUrl,
-  getTextContent,
-  type HtmlDocument,
-  parseHtml,
-  parseXhtml,
-  walkElements,
-} from './dom.js';
+import * as dom from './dom.js';
+import type { HtmlDocument } from './dom.js';
 
 export interface FetchedResource {
   url: string;
@@ -182,19 +175,20 @@ function getDeclaredCharset(head: string): string | undefined {
   if (xmlEncoding) {
     return xmlEncoding;
   }
-  for (const element of walkElements(parseHtml(head).root)) {
+  for (const element of dom.walkElements(dom.parseHtml(head).root)) {
     if (element.tagName !== 'meta') {
       continue;
     }
     const isContentType =
-      getAttribute(element, 'http-equiv')?.trim().toLowerCase() ===
+      dom.getAttribute(element, 'http-equiv')?.trim().toLowerCase() ===
       'content-type';
     const charset =
-      getAttribute(element, 'charset') ??
+      dom.getAttribute(element, 'charset') ??
       (isContentType
-        ? getAttribute(element, 'content')?.match(
-            /charset\s*=\s*["']?\s*(?<label>[^\s"';]+)/iv,
-          )?.groups?.label
+        ? dom
+            .getAttribute(element, 'content')
+            ?.match(/charset\s*=\s*["']?\s*(?<label>[^\s"';]+)/iv)?.groups
+            ?.label
         : undefined);
     if (charset) {
       return charset;
@@ -342,8 +336,8 @@ function parseDocument(resource: FetchedResource, src: string): HtmlDocument {
   if (resource.url.startsWith('file:')) {
     const text = decodeText(resource.body, 'utf-8');
     return src.endsWith('.xhtml') || src.endsWith('.xml')
-      ? parseXhtml(text, resource.url)
-      : parseHtml(text, resource.url);
+      ? dom.parseXhtml(text, resource.url)
+      : dom.parseHtml(text, resource.url);
   }
   const mimeType = parseMimeType(resource.contentType);
   const text = decodeText(
@@ -351,10 +345,10 @@ function parseDocument(resource: FetchedResource, src: string): HtmlDocument {
     mimeType?.parameters.get('charset') ?? undefined,
   );
   if (!mimeType || mimeType.isHTML()) {
-    return parseHtml(text, resource.url);
+    return dom.parseHtml(text, resource.url);
   }
   if (mimeType.isXML()) {
-    return parseXhtml(text, resource.url);
+    return dom.parseXhtml(text, resource.url);
   }
   throw new Error(
     `The content is not an HTML document: ${removeUrlCredentials(resource.url)} (${mimeType.essence})`,
@@ -478,7 +472,7 @@ export class ResourceLoader {
       );
       const dummyUrl = `${DATA_URL_ORIGIN}index.html`;
       this.setResource(dummyUrl, { url: dummyUrl, body });
-      return parseHtml(body.toString('utf8'), dummyUrl);
+      return dom.parseHtml(body.toString('utf8'), dummyUrl);
     }
 
     return parseDocument(
@@ -492,7 +486,7 @@ export class ResourceLoader {
     visitedDocuments = new Set([document.url]),
     depth = 0,
   ): Promise<void> {
-    const baseUrl = getBaseUrl(document);
+    const baseUrl = dom.getBaseUrl(document);
     const isNestable = (nestingDepth: number) => {
       if (nestingDepth < MAX_NESTING_DEPTH) {
         return true;
@@ -568,28 +562,28 @@ export class ResourceLoader {
     };
 
     const tasks: Promise<unknown>[] = [];
-    for (const element of walkElements(document.root)) {
+    for (const element of dom.walkElements(document.root)) {
       switch (element.tagName) {
         case 'link':
           if (
             /(?:^|\s)stylesheet(?:\s|$)/iv.test(
-              getAttribute(element, 'rel') ?? '',
+              dom.getAttribute(element, 'rel') ?? '',
             )
           ) {
             tasks.push(
-              fetchStylesheet(getAttribute(element, 'href'), baseUrl, 0),
+              fetchStylesheet(dom.getAttribute(element, 'href'), baseUrl, 0),
             );
           }
           break;
         case 'style':
-          tasks.push(fetchImports(getTextContent(element), baseUrl, 0));
+          tasks.push(fetchImports(dom.getTextContent(element), baseUrl, 0));
           break;
         case 'img':
-          tasks.push(fetchFrom(getAttribute(element, 'src'), baseUrl));
+          tasks.push(fetchFrom(dom.getAttribute(element, 'src'), baseUrl));
           break;
         case 'iframe':
         case 'frame':
-          tasks.push(fetchFrame(getAttribute(element, 'src')));
+          tasks.push(fetchFrame(dom.getAttribute(element, 'src')));
           break;
         default:
           break;

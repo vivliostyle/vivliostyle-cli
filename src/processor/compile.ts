@@ -32,12 +32,8 @@ import {
   resolvePackageCssSubpath,
   resolvePostcssConfig,
 } from './css.js';
-import {
-  type HtmlDocument,
-  normalizeCharsetDeclarations,
-  parseHtml,
-  serializeDocument,
-} from './dom.js';
+import * as dom from './dom.js';
+import type { HtmlDocument } from './dom.js';
 import {
   generateDefaultCoverHtml,
   generateDefaultTocHtml,
@@ -251,7 +247,7 @@ export async function transformManuscript(
           language: language ?? undefined,
         },
       );
-      content = parseHtml(String(vfile));
+      content = dom.parseHtml(String(vfile));
     } else if (
       source.contentType === 'text/html' ||
       source.contentType === 'application/xhtml+xml'
@@ -289,7 +285,7 @@ export async function transformManuscript(
       );
     }
     await resourceLoader.fetchSubresources(content);
-    normalizeCharsetDeclarations(content);
+    dom.normalizeCharsetDeclarations(content);
     content = await processManuscriptHtml(content, {
       style,
       title: entry.title,
@@ -297,7 +293,7 @@ export async function transformManuscript(
       language,
     });
   } else if (entry.rel === 'contents') {
-    content = parseHtml(generateDefaultTocHtml({ language, title }));
+    content = dom.parseHtml(generateDefaultTocHtml({ language, title }));
     content = await processManuscriptHtml(content, {
       style,
       title,
@@ -305,7 +301,7 @@ export async function transformManuscript(
       language,
     });
   } else if (entry.rel === 'cover') {
-    content = parseHtml(
+    content = dom.parseHtml(
       generateDefaultCoverHtml({ language, title: entry.title }),
     );
     content = await processManuscriptHtml(content, {
@@ -352,7 +348,7 @@ export async function transformManuscript(
     });
   }
 
-  const html = serializeDocument(content);
+  const html = dom.serializeDocument(content);
   const htmlBuffer = Buffer.from(html, 'utf8');
   if (
     !source ||

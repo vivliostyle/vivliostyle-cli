@@ -19,25 +19,8 @@ import {
   TOC_TITLE,
 } from '../constants.js';
 import { Logger } from '../logger.js';
-import {
-  appendChild,
-  createElement,
-  findAllElements,
-  findElement,
-  getAttribute,
-  getBody,
-  getDocumentElement,
-  getElementById,
-  getTitle,
-  hasAttribute,
-  hasAttributeKeyword,
-  type HtmlDocument,
-  removeAttribute,
-  removeElement,
-  renameElement,
-  serializeXhtml,
-  setAttribute,
-} from '../processor/dom.js';
+import * as dom from '../processor/dom.js';
+import type { HtmlDocument } from '../processor/dom.js';
 import {
   type PageListResourceTreeRoot,
   type TocResourceTreeRoot,
@@ -324,12 +307,12 @@ export async function exportEpub({
     .filter((v): v is string => Boolean(v));
   if (docLanguages.length === 0) {
     docLanguages.push(
-      getAttribute(getDocumentElement(entryDocument), 'lang') || 'en',
+      dom.getAttribute(dom.getDocumentElement(entryDocument), 'lang') || 'en',
     );
   }
   const docTitle =
     normalizeLocalizableString(manifest.name, docLanguages) ||
-    getTitle(entryDocument);
+    dom.getTitle(entryDocument);
   if (!docTitle) {
     throw new Error('EPUB must have a title of one or more characters');
   }
@@ -389,7 +372,7 @@ export async function exportEpub({
 async function writeAsXhtml(document: HtmlDocument, absPath: string) {
   await fs.promises.writeFile(
     changeExtname(absPath, '.xhtml'),
-    serializeXhtml(document),
+    dom.serializeXhtml(document),
     'utf8',
   );
 }
@@ -409,15 +392,15 @@ async function transpileHtmlToXhtml({
 }> {
   const absPath = upath.join(contextDir, target);
   const document = await loadDocument(absPath);
-  const root = getDocumentElement(document);
+  const root = dom.getDocumentElement(document);
   // `xmlns` will be supplied in later serialization process
-  removeAttribute(root, 'xmlns');
-  setAttribute(root, 'xmlns:epub', EPUB_NS);
+  dom.removeAttribute(root, 'xmlns');
+  dom.setAttribute(root, 'xmlns:epub', EPUB_NS);
 
-  for (const el of findAllElements(document, (v) => v.tagName === 'a')) {
-    const href = getAttribute(el, 'href');
+  for (const el of dom.findAllElements(document, (v) => v.tagName === 'a')) {
+    const href = dom.getAttribute(el, 'href');
     if (href !== undefined) {
-      setAttribute(
+      dom.setAttribute(
         el,
         'href',
         getRelativeHref(decodeURI(href), target, target),
@@ -428,14 +411,15 @@ async function transpileHtmlToXhtml({
   await writeAsXhtml(document, absPath);
   await fs.promises.unlink(absPath);
   const hasElement = (...tagNames: string[]) =>
-    findElement(document, (el) => tagNames.includes(el.tagName)) !== undefined;
+    dom.findElement(document, (el) => tagNames.includes(el.tagName)) !==
+    undefined;
   return {
     document,
     // FIXME: Yes, I recognize this implementation is inadequate.
     hasMathmlContent: hasElement('math'),
     hasRemoteResources:
-      findElement(document, (el) =>
-        /^https?:\/\//v.test(getAttribute(el, 'src') ?? ''),
+      dom.findElement(document, (el) =>
+        /^https?:\/\//v.test(dom.getAttribute(el, 'src') ?? ''),
       ) !== undefined,
     hasScriptedContent: hasElement('script', 'form'),
     hasSvgContent: hasElement('svg'),
@@ -459,21 +443,21 @@ async function processTocDocument({
 }): Promise<{ tocResourceTree: TocResourceTreeRoot | null }> {
   let tocResourceTree: TocResourceTreeRoot | null = null;
   if (
-    !findElement(
+    !dom.findElement(
       document,
-      (el) => el.tagName === 'nav' && hasAttribute(el, 'epub:type'),
+      (el) => el.tagName === 'nav' && dom.hasAttribute(el, 'epub:type'),
     )
   ) {
     tocResourceTree = parseTocDocument(document);
     if (tocResourceTree) {
-      const nav = renameElement(tocResourceTree.element, 'nav');
-      setAttribute(nav, 'id', TOC_ID);
-      setAttribute(nav, 'epub:type', 'toc');
+      const nav = dom.renameElement(tocResourceTree.element, 'nav');
+      dom.setAttribute(nav, 'id', TOC_ID);
+      dom.setAttribute(nav, 'epub:type', 'toc');
     } else {
       Logger.debug(`Generating toc nav element: ${target}`);
 
-      const ol = createElement('ol');
-      const nav = createElement(
+      const ol = dom.createElement('ol');
+      const nav = dom.createElement(
         'nav',
         {
           id: TOC_ID,
@@ -481,7 +465,7 @@ async function processTocDocument({
           'epub:type': 'toc',
           hidden: '',
         },
-        [createElement('h2', {}, [TOC_TITLE]), ol],
+        [dom.createElement('h2', {}, [TOC_TITLE]), ol],
       );
       tocResourceTree = {
         element: nav,
@@ -494,35 +478,35 @@ async function processTocDocument({
           const contentDocument = await loadDocument(
             upath.join(contextDir, changeExtname(content.url, '.xhtml')),
           );
-          name = getTitle(contentDocument);
+          name = dom.getTitle(contentDocument);
         }
-        const a = createElement(
+        const a = dom.createElement(
           'a',
           { href: getRelativeHref(content.url, '', target) },
           [name],
         );
-        const li = createElement('li', {}, [a]);
-        appendChild(ol, li);
+        const li = dom.createElement('li', {}, [a]);
+        dom.appendChild(ol, li);
         tocResourceTree.children.push({ element: li, label: a });
       }
 
-      appendChild(getBody(document), nav);
+      dom.appendChild(dom.getBody(document), nav);
       Logger.debug(`Generated toc nav element: ${target}`);
     }
 
     if (landmarks.length > 0) {
       Logger.debug(`Generating landmark nav element: ${target}`);
-      const nav = createElement(
+      const nav = dom.createElement(
         'nav',
         { 'epub:type': 'landmarks', id: LANDMARKS_ID, hidden: '' },
         [
-          createElement('h2', {}, [EPUB_LANDMARKS_TITLE]),
-          createElement(
+          dom.createElement('h2', {}, [EPUB_LANDMARKS_TITLE]),
+          dom.createElement(
             'ol',
             {},
             landmarks.map(({ type, href, text }) =>
-              createElement('li', {}, [
-                createElement(
+              dom.createElement('li', {}, [
+                dom.createElement(
                   'a',
                   {
                     'epub:type': type,
@@ -535,7 +519,7 @@ async function processTocDocument({
           ),
         ],
       );
-      appendChild(getBody(document), nav);
+      dom.appendChild(dom.getBody(document), nav);
     }
   }
 
@@ -545,17 +529,17 @@ async function processTocDocument({
   // explicitly remove the publication manifest.
   const publicationLinkEl = findPublicationLinkElement(document);
   if (publicationLinkEl) {
-    const href = (getAttribute(publicationLinkEl, 'href') ?? '').trim();
+    const href = (dom.getAttribute(publicationLinkEl, 'href') ?? '').trim();
     if (href.startsWith('#')) {
-      const scriptEl = getElementById(document, href.slice(1));
+      const scriptEl = dom.getElementById(document, href.slice(1));
       if (
         scriptEl &&
-        hasAttributeKeyword(scriptEl, 'type', 'application/ld+json')
+        dom.hasAttributeKeyword(scriptEl, 'type', 'application/ld+json')
       ) {
-        removeElement(scriptEl);
+        dom.removeElement(scriptEl);
       }
     }
-    removeElement(publicationLinkEl);
+    dom.removeElement(publicationLinkEl);
   }
 
   const absPath = upath.join(contextDir, target);
@@ -574,9 +558,9 @@ async function processPagelistDocument({
 }): Promise<{ pageListResourceTree: PageListResourceTreeRoot | null }> {
   const pageListResourceTree = parsePageListDocument(document);
   if (pageListResourceTree) {
-    const nav = renameElement(pageListResourceTree.element, 'nav');
-    setAttribute(nav, 'id', PAGELIST_ID);
-    setAttribute(nav, 'epub:type', 'page-list');
+    const nav = dom.renameElement(pageListResourceTree.element, 'nav');
+    dom.setAttribute(nav, 'id', PAGELIST_ID);
+    dom.setAttribute(nav, 'epub:type', 'page-list');
   }
 
   const absPath = upath.join(contextDir, target);

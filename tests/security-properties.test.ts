@@ -4,18 +4,8 @@ import { fc, test } from '@fast-check/vitest';
 import { parse } from 'parse5';
 import { afterEach, expect, vi } from 'vitest';
 
-import {
-  findElement,
-  getInnerHtml,
-  type HtmlDocument,
-  type HtmlParentNode,
-  parseHtml,
-  parseXhtml,
-  serializeHtml,
-  serializeXhtml,
-  setInnerHtml,
-  walkElements,
-} from '../src/processor/dom.js';
+import * as dom from '../src/processor/dom.js';
+import type { HtmlDocument, HtmlParentNode } from '../src/processor/dom.js';
 import {
   ResourceLoader,
   resolveOutputPath,
@@ -123,7 +113,7 @@ const isActiveAttribute = ({ name, value }: { name: string; value: string }) =>
     /^[^!-\u{10FFFF}]*j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s/iv.test(value));
 
 function findActiveContents(parent: HtmlParentNode): string[] {
-  const elements = [...walkElements(parent)];
+  const elements = [...dom.walkElements(parent)];
   return [
     ...elements
       .map((element) => element.tagName)
@@ -138,12 +128,12 @@ function findActiveContents(parent: HtmlParentNode): string[] {
 
 // The way a heading takes to the table of contents and then to a browser
 function renderHeadingInToc(html: string) {
-  const source = parseHtml(`<!DOCTYPE html><body><h1>${html}</h1>`);
-  const heading = findElement(source, (el) => el.tagName === 'h1');
-  const sanitized = sanitizeHtml(heading ? getInnerHtml(heading) : '');
-  const toc = parseHtml('<!DOCTYPE html><body><nav></nav>');
-  const nav = findElement(toc, (el) => el.tagName === 'nav');
-  setInnerHtml(
+  const source = dom.parseHtml(`<!DOCTYPE html><body><h1>${html}</h1>`);
+  const heading = dom.findElement(source, (el) => el.tagName === 'h1');
+  const sanitized = sanitizeHtml(heading ? dom.getInnerHtml(heading) : '');
+  const toc = dom.parseHtml('<!DOCTYPE html><body><nav></nav>');
+  const nav = dom.findElement(toc, (el) => el.tagName === 'nav');
+  dom.setInnerHtml(
     // oxlint-disable-next-line typescript/no-non-null-assertion -- written in the line above
     nav!,
     `<ol><li><a href="a.html#b">${sanitized}</a></li></ol>`,
@@ -155,12 +145,12 @@ test.prop([headingHtml], { seed, numRuns: 3000 })(
   'a sanitized heading has no active contents however it is parsed again',
   (html) => {
     const { sanitized, toc } = renderHeadingInToc(html);
-    const written = serializeHtml(toc);
+    const written = dom.serializeHtml(toc);
     expect(findActiveContents(parse(sanitized))).toEqual([]);
     expect(findActiveContents(parse(written))).toEqual([]);
-    expect(findActiveContents(parseXhtml(serializeXhtml(toc)).root)).toEqual(
-      [],
-    );
+    expect(
+      findActiveContents(dom.parseXhtml(dom.serializeXhtml(toc)).root),
+    ).toEqual([]);
   },
 );
 
@@ -193,22 +183,22 @@ const internalSubset = fc.oneof(
 );
 
 const getTagNames = (parent: HtmlParentNode) =>
-  [...walkElements(parent)].map((element) => element.tagName);
+  [...dom.walkElements(parent)].map((element) => element.tagName);
 
 // Refusing to write a document is fine, but whatever is written must be read
 // as the same elements
 const getWrittenTagNames = (document: HtmlDocument) => {
-  const written = tryCall(() => serializeXhtml(document));
+  const written = tryCall(() => dom.serializeXhtml(document));
   return written === undefined
     ? getTagNames(document.root)
-    : getTagNames(parseXhtml(written).root);
+    : getTagNames(dom.parseXhtml(written).root);
 };
 
 test.prop([externalId, internalSubset], { seed, numRuns: 2000 })(
   'a doctype of XHTML adds no elements when the document is written',
   (id, subset) => {
     const document = tryCall(() =>
-      parseXhtml(
+      dom.parseXhtml(
         `<!DOCTYPE html${id}${subset}><html xmlns="http://www.w3.org/1999/xhtml"><head/></html>`,
       ),
     );
@@ -222,7 +212,7 @@ test.prop([externalId], { seed, numRuns: 2000 })(
   (id) => {
     // The HTML parser ends the doctype at `>` even inside of a literal, and
     // the rest becomes the content, which is not what this property is about
-    const document = parseHtml(
+    const document = dom.parseHtml(
       `<!DOCTYPE html${id.replaceAll('>', '')}><title>a</title>`,
     );
     expect(getWrittenTagNames(document)).toEqual(getTagNames(document.root));

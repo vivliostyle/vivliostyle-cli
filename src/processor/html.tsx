@@ -13,30 +13,8 @@ import { Logger } from '../logger.js';
 import { decodePublicationManifest } from '../output/webbook.js';
 import type { PublicationManifest } from '../schema/publication.schema.js';
 import { DetailError, assertPubManifestSchema, toError } from '../util.js';
-import {
-  appendChild,
-  childElements,
-  createElement,
-  findAllElements,
-  findElement,
-  getAttribute,
-  getDocumentElement,
-  getElementById,
-  getHead,
-  getInnerHtml,
-  getParentElement,
-  getTextContent,
-  hasAncestor,
-  hasAttribute,
-  hasAttributeKeyword,
-  type HtmlDocument,
-  type HtmlElement,
-  removeElement,
-  setAttribute,
-  setInnerHtml,
-  setTextContent,
-  setTitle,
-} from './dom.js';
+import * as dom from './dom.js';
+import type { HtmlDocument, HtmlElement } from './dom.js';
 import { loadDocument, type ResourceLoader } from './resource-loader.js';
 import { sanitizeHtml } from './sanitize.js';
 
@@ -45,13 +23,13 @@ export async function getStructuredSectionFromHtml(
   href?: string,
 ): Promise<StructuredDocumentSection[]> {
   const document = await loadDocument(htmlPath);
-  const allHeadings = findAllElements(
+  const allHeadings = dom.findAllElements(
     document,
     (el) =>
       /^h[1-6]$/v.test(el.tagName) &&
       // Exclude headings contained by blockquote
       // TODO: Make customizable
-      !hasAncestor(el, 'blockquote'),
+      !dom.hasAncestor(el, 'blockquote'),
   );
 
   function traverse(headers: HtmlElement[]): StructuredDocumentSection[] {
@@ -59,19 +37,19 @@ export async function getStructuredSectionFromHtml(
       return [];
     }
     const [head, ...tail] = headers;
-    const section = getParentElement(head);
+    const section = dom.getParentElement(head);
     /* v8 ignore next 3 */
     if (!section) {
       throw new Error('Heading element is not contained in any parent element');
     }
-    const id = getAttribute(head, 'id') || getAttribute(section, 'id');
+    const id = dom.getAttribute(head, 'id') || dom.getAttribute(section, 'id');
     const level = Number(head.tagName.slice(1));
     let i = tail.findIndex((s) => Number(s.tagName.slice(1)) <= level);
     i = i === -1 ? tail.length : i;
     return [
       {
-        headingHtml: sanitizeHtml(getInnerHtml(head)),
-        headingText: getTextContent(head).trim().replaceAll(/\s+/gv, ' '),
+        headingHtml: sanitizeHtml(dom.getInnerHtml(head)),
+        headingText: dom.getTextContent(head).trim().replaceAll(/\s+/gv, ' '),
         level,
         ...(href && id && { href: `${href}#${encodeURIComponent(id)}` }),
         ...(id && { id }),
@@ -284,17 +262,17 @@ export async function processTocHtml(
   },
 ): Promise<HtmlDocument> {
   if (
-    !findElement(
+    !dom.findElement(
       document,
       (el) =>
         el.tagName === 'link' &&
-        hasAttributeKeyword(el, 'rel', 'publication') &&
-        hasAttributeKeyword(el, 'type', 'application/ld+json'),
+        dom.hasAttributeKeyword(el, 'rel', 'publication') &&
+        dom.hasAttributeKeyword(el, 'type', 'application/ld+json'),
     )
   ) {
-    appendChild(
-      getHead(document),
-      createElement('link', {
+    dom.appendChild(
+      dom.getHead(document),
+      dom.createElement('link', {
         rel: 'publication',
         type: 'application/ld+json',
         href: encodeURI(upath.relative(distDir, manifestPath)),
@@ -302,22 +280,22 @@ export async function processTocHtml(
     );
   }
 
-  const style = findElement(
+  const style = dom.findElement(
     document,
-    (el) => el.tagName === 'style' && hasAttribute(el, 'data-vv-style'),
+    (el) => el.tagName === 'style' && dom.hasAttribute(el, 'data-vv-style'),
   );
   if (style) {
     const textContent = getTocHtmlStyle(styleOptions);
     if (textContent) {
-      setTextContent(style, textContent);
+      dom.setTextContent(style, textContent);
     } else {
-      removeElement(style);
+      dom.removeElement(style);
     }
   }
 
-  const nav = findElement(
+  const nav = dom.findElement(
     document,
-    (el) => el.tagName === 'nav' || getAttribute(el, 'role') === 'doc-toc',
+    (el) => el.tagName === 'nav' || dom.getAttribute(el, 'role') === 'doc-toc',
   );
   if (nav && nav.childNodes.length === 0) {
     const composed = compose({ h })({
@@ -332,7 +310,7 @@ export async function processTocHtml(
         transform,
       }),
     });
-    setInnerHtml(nav, toHtml(composed, { allowDangerousHtml: true }));
+    dom.setInnerHtml(nav, toHtml(composed, { allowDangerousHtml: true }));
   }
   return document;
 }
@@ -401,28 +379,29 @@ export async function processCoverHtml(
     styleOptions?: Parameters<typeof getCoverHtmlStyle>[0];
   },
 ): Promise<HtmlDocument> {
-  const style = findElement(
+  const style = dom.findElement(
     document,
-    (el) => el.tagName === 'style' && hasAttribute(el, 'data-vv-style'),
+    (el) => el.tagName === 'style' && dom.hasAttribute(el, 'data-vv-style'),
   );
   if (style) {
     const textContent = getCoverHtmlStyle(styleOptions);
     if (textContent) {
-      setTextContent(style, textContent);
+      dom.setTextContent(style, textContent);
     } else {
-      removeElement(style);
+      dom.removeElement(style);
     }
   }
 
-  const cover = findElement(
+  const cover = dom.findElement(
     document,
-    (el) => el.tagName === 'img' && getAttribute(el, 'role') === 'doc-cover',
+    (el) =>
+      el.tagName === 'img' && dom.getAttribute(el, 'role') === 'doc-cover',
   );
-  if (cover && !hasAttribute(cover, 'src')) {
-    setAttribute(cover, 'src', encodeURI(imageSrc));
+  if (cover && !dom.hasAttribute(cover, 'src')) {
+    dom.setAttribute(cover, 'src', encodeURI(imageSrc));
   }
-  if (cover && !hasAttribute(cover, 'alt')) {
-    setAttribute(cover, 'alt', imageAlt);
+  if (cover && !dom.hasAttribute(cover, 'alt')) {
+    dom.setAttribute(cover, 'alt', imageAlt);
   }
   return document;
 }
@@ -443,12 +422,12 @@ export async function processManuscriptHtml(
   },
 ): Promise<HtmlDocument> {
   if (title) {
-    setTitle(document, title);
+    dom.setTitle(document, title);
   }
   for (const s of style ?? []) {
-    appendChild(
-      getHead(document),
-      createElement('link', {
+    dom.appendChild(
+      dom.getHead(document),
+      dom.createElement('link', {
         rel: 'stylesheet',
         type: 'text/css',
         href: encodeURI(s),
@@ -456,14 +435,14 @@ export async function processManuscriptHtml(
     );
   }
   if (language) {
-    const root = getDocumentElement(document);
+    const root = dom.getDocumentElement(document);
     if (contentType === 'application/xhtml+xml') {
-      if (!getAttribute(root, 'xml:lang')) {
-        setAttribute(root, 'lang', language);
-        setAttribute(root, 'xml:lang', language);
+      if (!dom.getAttribute(root, 'xml:lang')) {
+        dom.setAttribute(root, 'lang', language);
+        dom.setAttribute(root, 'xml:lang', language);
       }
-    } else if (!getAttribute(root, 'lang')) {
-      setAttribute(root, 'lang', language);
+    } else if (!dom.getAttribute(root, 'lang')) {
+      dom.setAttribute(root, 'lang', language);
     }
   }
   return document;
@@ -472,12 +451,12 @@ export async function processManuscriptHtml(
 export function findPublicationLinkElement(
   document: HtmlDocument,
 ): HtmlElement | undefined {
-  return findElement(
+  return dom.findElement(
     document,
     (el) =>
       el.tagName === 'link' &&
-      hasAttribute(el, 'href') &&
-      hasAttributeKeyword(el, 'rel', 'publication'),
+      dom.hasAttribute(el, 'href') &&
+      dom.hasAttributeKeyword(el, 'rel', 'publication'),
   );
 }
 
@@ -494,21 +473,21 @@ export async function fetchLinkedPublicationManifest({
   if (!linkEl) {
     return null;
   }
-  const href = (getAttribute(linkEl, 'href') ?? '').trim();
+  const href = (dom.getAttribute(linkEl, 'href') ?? '').trim();
   let manifest: PublicationManifest;
   let manifestUrl = baseUrl;
   if (href.startsWith('#')) {
-    const scriptEl = getElementById(document, href.slice(1));
+    const scriptEl = dom.getElementById(document, href.slice(1));
     if (
       !scriptEl ||
-      !hasAttributeKeyword(scriptEl, 'type', 'application/ld+json')
+      !dom.hasAttributeKeyword(scriptEl, 'type', 'application/ld+json')
     ) {
       return null;
     }
     Logger.debug(`Found embedded publication manifest: ${href}`);
     try {
       // oxlint-disable-next-line typescript/no-unsafe-assignment -- validated by assertPubManifestSchema below
-      manifest = JSON.parse(getTextContent(scriptEl));
+      manifest = JSON.parse(dom.getTextContent(scriptEl));
     } catch (error) {
       const thrownError = toError(error);
       throw new DetailError(
@@ -561,9 +540,9 @@ export type TocResourceTreeRoot = {
 export function parseTocDocument(
   document: HtmlDocument,
 ): TocResourceTreeRoot | null {
-  const tocRoot = findElement(
+  const tocRoot = dom.findElement(
     document,
-    (el) => getAttribute(el, 'role') === 'doc-toc',
+    (el) => dom.getAttribute(el, 'role') === 'doc-toc',
   );
   if (!tocRoot) {
     return null;
@@ -573,42 +552,16 @@ export function parseTocDocument(
     if (element.tagName !== 'li') {
       return null;
     }
-    const [label, ol] = childElements(element);
+    const [label, ol] = dom.childElements(element);
     if (!label || (label.tagName !== 'a' && label.tagName !== 'span')) {
       return null;
     }
     if (!ol || ol.tagName !== 'ol') {
       return { element, label };
     }
-    const children = childElements(ol).reduce<TocResourceTreeItem[] | null>(
-      (acc, val) => {
-        if (!acc) {
-          return acc;
-        }
-        const res = parseTocItem(val);
-        if (!res) {
-          return null;
-        }
-        acc.push(res);
-        return acc;
-      },
-      [],
-    );
-    return (
-      children && {
-        element,
-        label,
-        children,
-      }
-    );
-  };
-
-  let heading: HtmlElement | undefined;
-  for (const child of childElements(tocRoot)) {
-    if (child.tagName === 'ol') {
-      const children = childElements(child).reduce<
-        TocResourceTreeItem[] | null
-      >((acc, val) => {
+    const children = dom
+      .childElements(ol)
+      .reduce<TocResourceTreeItem[] | null>((acc, val) => {
         if (!acc) {
           return acc;
         }
@@ -619,6 +572,31 @@ export function parseTocDocument(
         acc.push(res);
         return acc;
       }, []);
+    return (
+      children && {
+        element,
+        label,
+        children,
+      }
+    );
+  };
+
+  let heading: HtmlElement | undefined;
+  for (const child of dom.childElements(tocRoot)) {
+    if (child.tagName === 'ol') {
+      const children = dom
+        .childElements(child)
+        .reduce<TocResourceTreeItem[] | null>((acc, val) => {
+          if (!acc) {
+            return acc;
+          }
+          const res = parseTocItem(val);
+          if (!res) {
+            return null;
+          }
+          acc.push(res);
+          return acc;
+        }, []);
       return children && { element: tocRoot, heading, children };
     } else if (
       ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hgroup'].includes(child.tagName)
@@ -643,29 +621,29 @@ export type PageListResourceTreeRoot = {
 export function parsePageListDocument(
   document: HtmlDocument,
 ): PageListResourceTreeRoot | null {
-  const pageListRoot = findElement(
+  const pageListRoot = dom.findElement(
     document,
-    (el) => getAttribute(el, 'role') === 'doc-pagelist',
+    (el) => dom.getAttribute(el, 'role') === 'doc-pagelist',
   );
   if (!pageListRoot) {
     return null;
   }
 
   let heading: HtmlElement | undefined;
-  for (const child of childElements(pageListRoot)) {
+  for (const child of dom.childElements(pageListRoot)) {
     if (child.tagName === 'ol') {
-      const children = childElements(child).reduce<
-        PageListResourceTreeItem[] | null
-      >((acc, element) => {
-        if (!acc) {
+      const children = dom
+        .childElements(child)
+        .reduce<PageListResourceTreeItem[] | null>((acc, element) => {
+          if (!acc) {
+            return acc;
+          }
+          if (element.tagName !== 'li') {
+            return null;
+          }
+          acc.push({ element });
           return acc;
-        }
-        if (element.tagName !== 'li') {
-          return null;
-        }
-        acc.push({ element });
-        return acc;
-      }, []);
+        }, []);
       return children && { element: pageListRoot, heading, children };
     } else if (
       ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hgroup'].includes(child.tagName)
