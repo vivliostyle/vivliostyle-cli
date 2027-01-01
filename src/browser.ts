@@ -443,15 +443,21 @@ async function downloadBrowser(
     downloadProgressCallback: 'default',
   });
   const destination = upath.join(browsersDir, upath.basename(stagedPath));
+  const moveToDestination = () => fs.promises.rename(stagedPath, destination);
   try {
-    if (!checkBrowserAvailability(executablePath)) {
+    // Try this before moving anything away, because the destination may be a
+    // complete browser that another process has just installed.
+    await moveToDestination().catch(async (error: unknown) => {
+      if (checkBrowserAvailability(executablePath)) {
+        throw error;
+      }
       // Versions that extracted in place may have left an incomplete browser.
       // If it cannot be moved away, the next rename fails.
       await fs.promises
         .rename(destination, upath.join(stagingDir, 'incomplete'))
         .catch(() => {});
-    }
-    await fs.promises.rename(stagedPath, destination);
+      await moveToDestination();
+    });
   } catch (error) {
     // Another process may have installed the same build in the meantime.
     if (!checkBrowserAvailability(executablePath)) {

@@ -762,6 +762,21 @@ describe('browser cache cleanup', () => {
     expect(await listBrowsersAfterCleanup()).toEqual([`linux-${buildId}`]);
   });
 
+  it('keeps a browser that another process installs just before the rename', async () => {
+    const installedDir = path.join(chromeDir, `linux-${buildId}`);
+    const rename = fs.promises.rename.bind(fs.promises);
+    vi.spyOn(fs.promises, 'rename').mockImplementationOnce(async (from, to) => {
+      addExecutable(installedDir);
+      fs.writeFileSync(path.join(installedDir, 'other-process'), '');
+      await rename(from, to);
+    });
+
+    await expect(launch()).rejects.toThrow('Browser launch stopped');
+
+    expect(await listBrowsersAfterCleanup()).toEqual([`linux-${buildId}`]);
+    expect(fs.readdirSync(installedDir)).toContain('other-process');
+  });
+
   it('allows concurrent installations to replace the same incomplete browser', async () => {
     addBrowser(`linux-${buildId}`, 0);
     const install = mockedInstall.getMockImplementation()!;
