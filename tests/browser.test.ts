@@ -35,7 +35,7 @@ const mockedComputeExecutablePath = vi.hoisted(() =>
 );
 
 const mockedInstall = vi.hoisted(() =>
-  vi.fn<(options: unknown) => Promise<{ executablePath: string }>>(),
+  vi.fn<(options: { cacheDir: string }) => Promise<{ path: string }>>(),
 );
 const mockedGetCacheDir = vi.hoisted(() =>
   vi.fn<() => string>(() => '/__vivliostyle_browser_test_cache__'),
@@ -636,6 +636,11 @@ describe('browser cache cleanup', () => {
     const time = new Date(Date.now() - ageInDays * 24 * 60 * 60 * 1000);
     fs.utimesSync(dir, time, time);
   };
+  const addExecutable = (installedDir: string) => {
+    const dir = path.join(installedDir, 'chrome-linux64');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'chrome'), '');
+  };
   const errorWithCode = (code: string) =>
     Object.assign(new Error(`${code}: mocked`), { code });
 
@@ -654,7 +659,15 @@ describe('browser cache cleanup', () => {
       'chrome',
     );
     mockedComputeExecutablePath.mockReturnValue(executablePath);
-    mockedInstall.mockResolvedValue({ executablePath });
+    mockedInstall.mockImplementation(({ cacheDir: installCacheDir }) => {
+      const installedDir = path.join(
+        installCacheDir,
+        'chrome',
+        `linux-${buildId}`,
+      );
+      addExecutable(installedDir);
+      return Promise.resolve({ path: installedDir });
+    });
     mockedLaunch.mockRejectedValue(new Error('Browser launch stopped'));
   });
 
@@ -673,13 +686,21 @@ describe('browser cache cleanup', () => {
 
     await expect(launch()).rejects.toThrow('Browser launch stopped');
 
-    expect(fs.readdirSync(chromeDir)).toEqual(['linux-149.0.0.0']);
+    expect(fs.readdirSync(chromeDir).toSorted()).toEqual([
+      'linux-149.0.0.0',
+      `linux-${buildId}`,
+    ]);
+    expect(fs.readdirSync(path.join(chromeDir, `linux-${buildId}`))).toEqual([
+      'chrome-linux64',
+    ]);
     expect(mockedInstall).toHaveBeenCalledOnce();
   });
 
   it('leaves an outdated browser intact when it is locked', async () => {
     addBrowser('linux-140.0.0.0', 8);
-    vi.spyOn(fs.promises, 'rename').mockRejectedValue(errorWithCode('EPERM'));
+    vi.spyOn(fs.promises, 'rename').mockRejectedValueOnce(
+      errorWithCode('EPERM'),
+    );
 
     await expect(launch()).rejects.toThrow('Browser launch stopped');
 
@@ -691,14 +712,45 @@ describe('browser cache cleanup', () => {
 
   it('does not leave a partially removed browser at its original path', async () => {
     addBrowser('linux-140.0.0.0', 8);
-    vi.spyOn(fs.promises, 'rm').mockRejectedValue(errorWithCode('EBUSY'));
+    vi.spyOn(fs.promises, 'rm').mockRejectedValueOnce(errorWithCode('EBUSY'));
 
     await expect(launch()).rejects.toThrow('Browser launch stopped');
 
-    expect(fs.readdirSync(chromeDir)).toEqual([
+    expect(fs.readdirSync(chromeDir).toSorted()).toEqual([
       expect.stringMatching(/^\.removing-/v),
+      `linux-${buildId}`,
     ]);
     expect(mockedInstall).toHaveBeenCalledOnce();
+  });
+
+  it('does not expose an incomplete browser when the installation fails', async () => {
+    mockedInstall.mockImplementation(({ cacheDir: installCacheDir }) => {
+      addExecutable(path.join(installCacheDir, 'chrome', `linux-${buildId}`));
+      return Promise.reject(new Error('Extraction failed'));
+    });
+
+    await expect(launch()).rejects.toThrow('Extraction failed');
+
+    expect(fs.readdirSync(chromeDir)).toEqual([]);
+  });
+
+  it('allows concurrent installations of the same browser', async () => {
+    const install = mockedInstall.getMockImplementation()!;
+    mockedInstall.mockImplementation(async (options) => {
+      const installed = await install(options);
+      await vi.waitUntil(() => mockedInstall.mock.calls.length === 2);
+      return installed;
+    });
+
+    const results = await Promise.allSettled([launch(), launch()]);
+
+    for (const result of results) {
+      expect(result).toMatchObject({
+        reason: { message: 'Browser launch stopped' },
+      });
+    }
+    expect(mockedInstall).toHaveBeenCalledTimes(2);
+    expect(fs.readdirSync(chromeDir)).toEqual([`linux-${buildId}`]);
   });
 });
 
