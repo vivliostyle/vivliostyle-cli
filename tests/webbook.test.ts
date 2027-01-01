@@ -530,3 +530,58 @@ it('copies theme packages mounted from the project node_modules', async () => {
     ]),
   );
 });
+
+it('follows a publication link regardless of the case of its rel', async () => {
+  vol.fromJSON({
+    '/work/input/index.html':
+      '<link rel="Publication" href="publication.json"><title>t</title>',
+    '/work/input/c2.html': '<title>c2</title>',
+    '/work/input/publication.json': JSON.stringify({
+      '@context': ['https://schema.org', 'https://www.w3.org/ns/pub-context'],
+      type: 'Book',
+      conformsTo: 'https://www.w3.org/TR/pub-manifest/',
+      name: 'Book title',
+      readingOrder: ['index.html', 'c2.html'],
+    }),
+  });
+  await runCommand(['build', 'input/index.html', '-o', 'output'], {
+    cwd: '/work',
+  });
+  const file = vol.toJSON();
+  expect(file).toHaveProperty(['/work/output/c2.html']);
+  expect(JSON.parse(file['/work/output/publication.json']!).name).toBe(
+    'Book title',
+  );
+});
+
+it('builds remote entries with a legacy encoding and duplicated headers', async () => {
+  // `日本` in Shift_JIS
+  const body = Buffer.concat([
+    Buffer.from(
+      '<meta charset="shift_jis"><meta http-equiv="Content-Type" content="text/html; charset=Shift_JIS"><title>t</title>',
+    ),
+    Buffer.from([0x93, 0xfa, 0x96, 0x7b]),
+  ]);
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+    const headers = new Headers({ 'content-type': 'text/html' });
+    headers.append('content-type', 'text/html');
+    return Promise.resolve(new Response(new Uint8Array(body), { headers }));
+  });
+  try {
+    vol.fromJSON({
+      '/work/vivliostyle.config.json': JSON.stringify({
+        entry: 'https://example.com/dup/',
+        output: 'output',
+      }),
+    });
+    await runCommand(['build'], { cwd: '/work' });
+  } finally {
+    fetch.mockRestore();
+  }
+  const [, html] = Object.entries(vol.toJSON('/work/output')).find(([path]) =>
+    path.endsWith('dup/index.html'),
+  )!;
+  expect(html).toContain('日本');
+  expect(html).toContain('<meta charset="utf-8">');
+  expect(html).toContain('content="text/html; charset=utf-8"');
+});

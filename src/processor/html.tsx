@@ -28,6 +28,7 @@ import {
   getTextContent,
   hasAncestor,
   hasAttribute,
+  hasAttributeKeyword,
   type HtmlDocument,
   type HtmlElement,
   removeElement,
@@ -287,8 +288,8 @@ export async function processTocHtml(
       document,
       (el) =>
         el.tagName === 'link' &&
-        getAttribute(el, 'rel') === 'publication' &&
-        getAttribute(el, 'type') === 'application/ld+json',
+        hasAttributeKeyword(el, 'rel', 'publication') &&
+        hasAttributeKeyword(el, 'type', 'application/ld+json'),
     )
   ) {
     appendChild(
@@ -476,7 +477,7 @@ export function findPublicationLinkElement(
     (el) =>
       el.tagName === 'link' &&
       hasAttribute(el, 'href') &&
-      getAttribute(el, 'rel') === 'publication',
+      hasAttributeKeyword(el, 'rel', 'publication'),
   );
 }
 
@@ -498,7 +499,10 @@ export async function fetchLinkedPublicationManifest({
   let manifestUrl = baseUrl;
   if (href.startsWith('#')) {
     const scriptEl = getElementById(document, href.slice(1));
-    if (!scriptEl || getAttribute(scriptEl, 'type') !== 'application/ld+json') {
+    if (
+      !scriptEl ||
+      !hasAttributeKeyword(scriptEl, 'type', 'application/ld+json')
+    ) {
       return null;
     }
     Logger.debug(`Found embedded publication manifest: ${href}`);

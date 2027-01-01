@@ -70,12 +70,38 @@ export function resolveOutputPath(
   return outputPath;
 }
 
-function parseMimeType(contentType: string | undefined): MIMEType | undefined {
+export function parseMimeType(
+  contentType: string | undefined,
+): MIMEType | undefined {
   try {
     return contentType ? new MIMEType(contentType) : undefined;
   } catch {
     return undefined;
   }
+}
+
+// fetch joins duplicated headers with commas. Like browsers, use the last valid
+// value, and take over the charset from the previous one of the same type.
+// https://fetch.spec.whatwg.org/#concept-header-extract-mime-type
+function extractContentType(header: string | null): string | undefined {
+  let result: MIMEType | undefined;
+  for (const value of header?.match(/(?:[^",]|"(?:[^"\\]|\\.)*"?)+/gsv) ?? []) {
+    const mimeType = parseMimeType(value);
+    if (!mimeType || mimeType.essence === '*/*') {
+      continue;
+    }
+    const charset = result?.parameters.get('charset');
+    if (
+      charset &&
+      result?.essence === mimeType.essence &&
+      !mimeType.parameters.has('charset')
+    ) {
+      mimeType.parameters.set('charset', charset);
+    }
+    result = mimeType;
+  }
+  // oxlint-disable-next-line typescript/no-base-to-string -- MIMEType serializes itself, but its type does not declare it
+  return result?.toString();
 }
 
 function getBomCharset(head: string): string | undefined {
@@ -190,7 +216,7 @@ async function requestResource(
   return {
     url: responseUrl.href,
     body: Buffer.from(await response.arrayBuffer().catch(rethrow)),
-    contentType: response.headers.get('content-type') ?? undefined,
+    contentType: extractContentType(response.headers.get('content-type')),
   };
 }
 

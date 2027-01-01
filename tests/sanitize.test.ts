@@ -15,6 +15,8 @@ it.each([
   '<svg><image href="data:image/png;base64,AA"></image><image xlink:href="a.png"></image></svg>',
   '<svg><linearGradient id="a" xlink:href="#b"></linearGradient></svg>',
   '<picture><source media="(min-width: 1px)" srcset="a.png"><img src="b.png"></picture>',
+  '<svg role="img"><title>Warning</title><desc>a &#x3C; b</desc><path d="M0 0"></path></svg>',
+  '<svg><switch><g></g><text systemLanguage="ja">x</text></switch></svg>',
   'a &#x26; b &#x3C; c',
 ])('keeps %s', (html) => {
   expect(sanitizeHtml(html)).toBe(html);
@@ -39,6 +41,11 @@ it.each([
   ['<iframe src="a.html"></iframe>a', 'a'],
   ['<x-foo>a</x-foo>', 'a'],
   ['a<!-- b -->', 'a'],
+  ['<title>a</title>b', 'b'],
+  [
+    '<svg><title>a<b onclick="alert(1)">b</b></title></svg>',
+    '<svg><title>ab</title></svg>',
+  ],
 ])('sanitizes %s', (html, expected) => {
   expect(sanitizeHtml(html)).toBe(expected);
 });
@@ -50,6 +57,10 @@ it.each([
   '<form><math><mtext></form><form><mglyph><style></math><img src onerror=alert(1)>',
   '<math><annotation-xml encoding="text/html"><style><img src=x onerror=alert(1)></style></annotation-xml></math>',
   '<svg><foreignObject><iframe srcdoc="<script>alert(1)</script>"></iframe></foreignObject></svg>',
+  '<svg><title><style><img src=x onerror=alert(1)></style></title></svg>',
+  '<svg><desc><title></title></svg><img src=x onerror=alert(1)></title></desc></svg>',
+  '<math><svg><title><img src=x onerror=alert(1)></title></svg></math>',
+  '<svg><title>&lt;/title>&lt;/svg>&lt;img src=x onerror=alert(1)></title></svg>',
   '<noscript><p title="</noscript><img src=x onerror=alert(1)>">',
   '<svg><a xlink:href="javascript:alert(1)"><text>x</text></a></svg>',
   '<svg><animate attributeName="href" values="javascript:alert(1)"/></svg>',

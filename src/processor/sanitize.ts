@@ -3,7 +3,7 @@ import { sanitize, type Schema } from 'hast-util-sanitize';
 import { toHtml } from 'hast-util-to-html';
 import { parseFragment } from 'parse5';
 
-import { walkElements } from './dom.js';
+import { getTextContent, setTextContent, walkElements } from './dom.js';
 
 const words = (list: string) => list.trim().split(/\s+/v);
 
@@ -17,16 +17,17 @@ const htmlTagNames = words(`
 `);
 
 // Elements that embed HTML or raw text (annotation-xml, foreignObject, style,
-// title, etc.) are left out because the result is parsed as HTML again.
+// etc.) are left out because the result is parsed as HTML again. The title and
+// desc of SVG can also embed HTML, so only their text is kept.
 const mathTagNames = words(`
   math menclose merror mfenced mfrac mi mlabeledtr mmultiscripts mn mo mover
   mpadded mphantom mprescripts mroot mrow ms mspace msqrt mstyle msub msubsup
   msup mtable mtd mtext mtr munder munderover none semantics
 `);
 const svgTagNames = words(`
-  svg circle clipPath defs ellipse filter g image line linearGradient marker
-  mask path pattern polygon polyline radialGradient rect stop symbol text
-  textPath tspan feBlend feColorMatrix feComponentTransfer feComposite
+  svg circle clipPath defs desc ellipse filter g image line linearGradient marker
+  mask path pattern polygon polyline radialGradient rect stop switch symbol
+  text textPath title tspan feBlend feColorMatrix feComponentTransfer feComposite
   feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight
   feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage
   feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting
@@ -66,7 +67,7 @@ const attributes = words(`
   kernelMatrix kernelUnitLength mode numOctaves operator order
   preserveAlpha radius result scale seed slope specularConstant
   specularExponent stdDeviation stitchTiles surfaceScale tableValues
-  targetX targetY values xChannelSelector yChannelSelector z
+  systemLanguage targetX targetY values xChannelSelector yChannelSelector z
 `);
 
 const schema: Schema = {
@@ -79,7 +80,7 @@ const schema: Schema = {
   },
   // Override the defaults, which prefix ids and restrict the parents of elements
   clobber: [],
-  ancestors: {},
+  ancestors: { desc: ['svg'], title: ['svg'] },
   required: {},
   protocols: {
     cite: ['http', 'https'],
@@ -96,9 +97,12 @@ const schema: Schema = {
 
 export function sanitizeHtml(html: string): string {
   const fragment = parseFragment(html);
-  // hast-util-sanitize compares URL schemes case-sensitively
-  for (const { attrs } of walkElements(fragment)) {
-    for (const attr of attrs) {
+  for (const element of walkElements(fragment)) {
+    if (element.tagName === 'title' || element.tagName === 'desc') {
+      setTextContent(element, getTextContent(element));
+    }
+    for (const attr of element.attrs) {
+      // hast-util-sanitize compares URL schemes case-sensitively
       if (/^(?:cite|href|src)$/v.test(attr.name)) {
         attr.value = attr.value.replace(/^[a-z][a-z\d+.\-]*:/iv, (scheme) =>
           scheme.toLowerCase(),

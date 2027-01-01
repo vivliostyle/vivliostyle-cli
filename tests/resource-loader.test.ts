@@ -47,6 +47,11 @@ const sjisHtml = (head: string) =>
 
 it.each([
   ['header', sjisHtml(''), 'text/html; charset=Shift_JIS'],
+  [
+    'duplicated headers',
+    sjisHtml(''),
+    'text/html; charset=Shift_JIS, text/html',
+  ],
   ['meta charset', sjisHtml('<meta charset="shift_jis">'), 'text/html'],
   [
     'meta http-equiv',
@@ -74,6 +79,21 @@ it.each([
     'https://example.com/',
   );
   expect(getTitle(document)).toBe('日本');
+});
+
+it.each([
+  ['text/html, text/html; charset=utf-8', 'text/html;charset=utf-8'],
+  ['text/html; charset=utf-8, text/html', 'text/html;charset=utf-8'],
+  ['text/html, foo, */*', 'text/html'],
+  ['text/plain; charset=utf-8, text/html', 'text/html'],
+  ['text/html; a="b, text/plain"', 'text/html;a="b, text/plain"'],
+  ['foo', undefined],
+])('extracts a MIME type from the header: %s', async (header, expected) => {
+  stubFetch('', header);
+  const { contentType } = await new ResourceLoader().fetch(
+    'https://example.com/',
+  );
+  expect(contentType).toBe(expected);
 });
 
 it('parses remote XHTML documents and rejects other formats', async () => {

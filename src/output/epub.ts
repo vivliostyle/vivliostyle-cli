@@ -30,6 +30,7 @@ import {
   getElementById,
   getTitle,
   hasAttribute,
+  hasAttributeKeyword,
   type HtmlDocument,
   removeAttribute,
   removeElement,
@@ -549,7 +550,7 @@ async function processTocDocument({
       const scriptEl = getElementById(document, href.slice(1));
       if (
         scriptEl &&
-        getAttribute(scriptEl, 'type') === 'application/ld+json'
+        hasAttributeKeyword(scriptEl, 'type', 'application/ld+json')
       ) {
         removeElement(scriptEl);
       }

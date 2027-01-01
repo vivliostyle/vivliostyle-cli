@@ -2,7 +2,6 @@ import fs from 'node:fs';
 
 import { copy, move } from 'fs-extra/esm';
 import upath from 'upath';
-import MIMEType from 'whatwg-mimetype';
 
 import {
   type ContentsEntry,
@@ -33,7 +32,12 @@ import {
   resolvePackageCssSubpath,
   resolvePostcssConfig,
 } from './css.js';
-import { type HtmlDocument, parseHtml, serializeDocument } from './dom.js';
+import {
+  type HtmlDocument,
+  normalizeCharsetDeclarations,
+  parseHtml,
+  serializeDocument,
+} from './dom.js';
 import {
   generateDefaultCoverHtml,
   generateDefaultTocHtml,
@@ -42,7 +46,12 @@ import {
   processTocHtml,
 } from './html.js';
 import { processMarkdown } from './markdown.js';
-import { getRootUrl, loadDocument, ResourceLoader } from './resource-loader.js';
+import {
+  getRootUrl,
+  loadDocument,
+  parseMimeType,
+  ResourceLoader,
+} from './resource-loader.js';
 import {
   checkThemeInstallationNecessity,
   getLocalThemePaths,
@@ -275,7 +284,7 @@ export async function transformManuscript(
       );
     }
     const { contentType } = await resourceLoader.fetch(resourceUrl);
-    if (!contentType || new MIMEType(contentType).essence !== 'text/html') {
+    if (parseMimeType(contentType)?.essence !== 'text/html') {
       throw new Error(
         `The content is not an HTML document: ${removeUrlCredentials(resourceUrl)}`,
       );
@@ -284,6 +293,7 @@ export async function transformManuscript(
     await resourceLoader.fetchSubresources(content, (url) =>
       url.startsWith(resourceRootUrl),
     );
+    normalizeCharsetDeclarations(content);
     content = await processManuscriptHtml(content, {
       style,
       title: entry.title,

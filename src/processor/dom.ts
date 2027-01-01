@@ -313,6 +313,15 @@ export function hasAttribute(element: HtmlElement, name: string): boolean {
   return getAttribute(element, name) !== undefined;
 }
 
+// For attributes whose values are case-insensitive in HTML, such as `rel`
+export function hasAttributeKeyword(
+  element: HtmlElement,
+  name: string,
+  keyword: string,
+): boolean {
+  return getAttribute(element, name)?.toLowerCase() === keyword;
+}
+
 export function setAttribute(
   element: HtmlElement,
   name: string,
@@ -438,6 +447,29 @@ export function setTitle(document: HtmlDocument, text: string): void {
     appendChild(getHead(document), title);
   }
   setTextContent(title, text);
+}
+
+// Documents are always written in UTF-8, whatever encoding they declared
+export function normalizeCharsetDeclarations(document: HtmlDocument): void {
+  for (const element of walkElements(document.root)) {
+    if (element.tagName !== 'meta') {
+      continue;
+    }
+    if (hasAttribute(element, 'charset')) {
+      setAttribute(element, 'charset', 'utf-8');
+    }
+    const content = getAttribute(element, 'content');
+    if (content && hasAttributeKeyword(element, 'http-equiv', 'content-type')) {
+      setAttribute(
+        element,
+        'content',
+        content.replace(
+          /(?<prefix>charset\s*=\s*["']?\s*)[^\s"';]+/iv,
+          '$<prefix>utf-8',
+        ),
+      );
+    }
+  }
 }
 
 export function getBaseUrl(document: HtmlDocument): string {
