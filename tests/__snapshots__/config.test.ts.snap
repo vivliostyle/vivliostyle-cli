@@ -135,6 +135,7 @@ Object {
       "format": "pdf",
       "path": "__WORKSPACE__/tests/fixtures/config/yuno.pdf",
       "pdfx": undefined,
+      "removeLinks": false,
       "replaceImage": Array [],
     },
     Object {
@@ -353,6 +354,7 @@ Object {
       "format": "pdf",
       "path": "__WORKSPACE__/tests/fixtures/config/output1.pdf",
       "pdfx": undefined,
+      "removeLinks": false,
       "replaceImage": Array [],
     },
     Object {
@@ -361,6 +363,7 @@ Object {
       "format": "pdf",
       "path": "__WORKSPACE__/tests/fixtures/config/output2.pdf",
       "pdfx": undefined,
+      "removeLinks": false,
       "replaceImage": Array [],
     },
   ],

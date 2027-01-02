@@ -651,6 +651,13 @@ const PdfPostprocessConfigSchema = v.pipe(
         `),
       ),
       pdfx: PdfxConfigSchema,
+      removeLinks: v.pipe(
+        v.boolean(),
+        v.description($`
+          Remove the Link annotations Chromium writes for \`<a>\` elements.
+          (default: \`true\` if \`pdfx\` is set, otherwise \`false\`)
+        `),
+      ),
     }),
   ),
   v.title('PdfPostprocessConfig'),

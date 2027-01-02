@@ -342,6 +342,7 @@ export async function buildPDF({
     replaceImage: target.replaceImage,
     defaultRgbProfile: target.defaultRgbProfile,
     pdfx: target.pdfx,
+    removeLinks: target.removeLinks,
     signal,
   });
 
