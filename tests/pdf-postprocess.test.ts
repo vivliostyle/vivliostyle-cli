@@ -22,6 +22,7 @@ function cmykConfig(overrides: Partial<CmykConfig> = {}): CmykConfig {
   return {
     ifUnmappedColorsFound: 'warn',
     ifIncompatibleImagesFound: 'warn',
+    experimentalIfIncompatibleShadingsFound: 'warn',
     reserveMap: [],
     fallback: undefined,
     mapOutput: undefined,

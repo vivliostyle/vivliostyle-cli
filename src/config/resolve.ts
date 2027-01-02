@@ -61,6 +61,7 @@ import type {
   ResolvedReplaceImageEntry,
   ResolvedReplaceFunction,
   ResolvedReplacement,
+  ShadingReplacementPair,
   StructuredDocument,
   StructuredDocumentSection,
   ThemeConfig,
@@ -294,6 +295,7 @@ function resolvePdfxConfig(
 export interface CmykConfig {
   ifUnmappedColorsFound: 'warn' | 'error' | 'ignore';
   ifIncompatibleImagesFound: 'warn' | 'error' | 'ignore';
+  experimentalIfIncompatibleShadingsFound: 'warn' | 'error' | 'ignore';
   reserveMap: CmykMapEntry[];
   fallback: CmykConvertFunction | CmykConversion | undefined;
   mapOutput: string | undefined;
@@ -306,6 +308,8 @@ export interface PdfOutput {
   replaceImage: ResolvedReplaceImageConfig;
   defaultRgbProfile?: string;
   pdfx?: PdfxConfig;
+  experimentalReplaceShading?: ShadingReplacementPair[];
+  experimentalShadingListOutput?: string;
 }
 
 export interface WebPublicationOutput {
@@ -748,6 +752,8 @@ export function resolveTaskConfig(
           ifUnmappedColorsFound: cmykObject.ifUnmappedColorsFound ?? 'warn',
           ifIncompatibleImagesFound:
             cmykObject.ifIncompatibleImagesFound ?? 'warn',
+          experimentalIfIncompatibleShadingsFound:
+            cmykObject.experimentalIfIncompatibleShadingsFound ?? 'warn',
           reserveMap: resolveMapEntries(cmykObject.reserveMap ?? []),
           fallback:
             typeof cmykObject.fallback === 'object'
@@ -762,6 +768,7 @@ export function resolveTaskConfig(
         return {
           ifUnmappedColorsFound: 'warn',
           ifIncompatibleImagesFound: 'warn',
+          experimentalIfIncompatibleShadingsFound: 'warn',
           reserveMap: [],
           fallback: undefined,
           mapOutput: undefined,
@@ -875,6 +882,15 @@ export function resolveTaskConfig(
           )
         : undefined,
       pdfx: resolvePdfxConfig(config.pdfPostprocess?.pdfx, entryContextDir),
+      experimentalReplaceShading:
+        config.pdfPostprocess?.experimentalReplaceShading,
+      experimentalShadingListOutput: config.pdfPostprocess
+        ?.experimentalShadingListOutput
+        ? upath.resolve(
+            context,
+            config.pdfPostprocess.experimentalShadingListOutput,
+          )
+        : undefined,
     };
     if (config.output) {
       return config.output.map((target): OutputConfig => {
@@ -912,6 +928,16 @@ export function resolveTaskConfig(
                 targetPp?.pdfx === undefined
                   ? defaultPdfOptions.pdfx
                   : resolvePdfxConfig(targetPp.pdfx, entryContextDir),
+              experimentalReplaceShading:
+                targetPp?.experimentalReplaceShading ??
+                defaultPdfOptions.experimentalReplaceShading,
+              experimentalShadingListOutput:
+                targetPp?.experimentalShadingListOutput
+                  ? upath.resolve(
+                      context,
+                      targetPp.experimentalShadingListOutput,
+                    )
+                  : defaultPdfOptions.experimentalShadingListOutput,
             };
           }
           case 'epub':

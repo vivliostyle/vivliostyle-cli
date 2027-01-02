@@ -342,6 +342,8 @@ export async function buildPDF({
     replaceImage: target.replaceImage,
     defaultRgbProfile: target.defaultRgbProfile,
     pdfx: target.pdfx,
+    experimentalReplaceShading: target.experimentalReplaceShading,
+    experimentalShadingListOutput: target.experimentalShadingListOutput,
     signal,
   });
 

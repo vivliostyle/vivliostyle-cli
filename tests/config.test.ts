@@ -27,6 +27,7 @@ import type {
   CmykConversion,
   ReplaceFunction,
   ReplaceImageConfig,
+  ShadingReplacementPair,
 } from '../src/config/schema.js';
 import {
   CmykConversionSchema,
@@ -944,6 +945,69 @@ it.each(['', '   ', 42, true])(
   },
 );
 
+it('resolves the shading pairs and the shading list output for each output', async () => {
+  const pair: ShadingReplacementPair = {
+    source: {
+      shading: {
+        shadingType: '2',
+        colorSpace: 'DeviceGray',
+        coords: ['0', '0', '100', '0'],
+        function: { functionType: '2', domain: ['0', '1'], n: '1' },
+      },
+    },
+    replacement: {
+      shading: {
+        shadingType: '2',
+        colorSpace: 'DeviceGray',
+        coords: ['0', '0', '50', '0'],
+        function: { functionType: '2', domain: ['0', '1'], n: '1' },
+      },
+    },
+  };
+  const config = await getTaskConfig(['build'], resolveFixture('config'), {
+    entry: 'manuscript.md',
+    pdfPostprocess: {
+      experimentalReplaceShading: [pair],
+      experimentalShadingListOutput: 'lists/default.json',
+    },
+    output: [
+      'default.pdf',
+      {
+        path: 'override.pdf',
+        pdfPostprocess: {
+          experimentalReplaceShading: [],
+          experimentalShadingListOutput: 'lists/override.json',
+        },
+      },
+      {
+        path: 'inherited.pdf',
+        pdfPostprocess: { cmyk: false },
+      },
+    ],
+  });
+
+  expect(config.outputs).toMatchObject([
+    {
+      experimentalReplaceShading: [pair],
+      experimentalShadingListOutput: resolveFixture(
+        'config/lists/default.json',
+      ),
+    },
+    {
+      experimentalReplaceShading: [],
+      experimentalShadingListOutput: resolveFixture(
+        'config/lists/override.json',
+      ),
+    },
+    {
+      experimentalReplaceShading: [pair],
+      experimentalShadingListOutput: resolveFixture(
+        'config/lists/default.json',
+      ),
+    },
+  ]);
+});
+
 it('preserves a function entry index across RegExp expansion', async () => {
   const replacementFunction: ReplaceFunction = () => null;
   const config = await getTaskConfig(['build'], resolveFixture('config'), {
@@ -1104,6 +1168,7 @@ it('resolves CMYK issue policies', async () => {
     cmyk: {
       ifUnmappedColorsFound: 'warn',
       ifIncompatibleImagesFound: 'warn',
+      experimentalIfIncompatibleShadingsFound: 'warn',
     },
   });
 
@@ -1114,6 +1179,7 @@ it('resolves CMYK issue policies', async () => {
       cmyk: {
         ifUnmappedColorsFound: 'error',
         ifIncompatibleImagesFound: 'ignore',
+        experimentalIfIncompatibleShadingsFound: 'error',
       },
     },
   });
@@ -1121,6 +1187,7 @@ it('resolves CMYK issue policies', async () => {
     cmyk: {
       ifUnmappedColorsFound: 'error',
       ifIncompatibleImagesFound: 'ignore',
+      experimentalIfIncompatibleShadingsFound: 'error',
     },
   });
 });
