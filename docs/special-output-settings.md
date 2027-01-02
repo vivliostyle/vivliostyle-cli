@@ -120,8 +120,8 @@ The available processing depends on how an element is represented in the PDF.
 | PDF representation | Examples in the manuscript | Supported processing |
 | --- | --- | --- |
 | Vector graphics | Text, borders, background colors, SVG vector elements, outline glyphs of color fonts | Color replacement with `cmyk` |
+| Shadings | CSS and SVG gradients | Color replacement with `cmyk` (under certain conditions) |
 | Raster graphics | Raster images placed with `img`, elements rasterized by the browser, bitmap glyphs of color fonts | Image replacement with `replaceImage` |
-| Shadings | CSS and SVG gradients | Not converted |
 
 The browser may rasterize an element when effects such as filters are applied. Specifying an element's color in CSS does not guarantee that it will be eligible for color replacement.
 
@@ -203,6 +203,53 @@ For content such as SVGs whose colors cannot all be controlled, the following co
 
 For example, import `createBuiltinCmykConversion` and specify `fallback: createBuiltinCmykConversion()`. For an ICC profile example, see “ICC profiles and output intents” below.
 
+### When CMYK color replacement applies to gradients
+
+A CSS gradient is output to the PDF as a shading, a drawing structure that defines a color transition using coordinates and functions. Vivliostyle converts a gradient to CMYK when its CSS produces a specific structure that expresses the transition as pairs of start and end colors and when all of its color stops are specified with `device-cmyk()` or covered by `reserveMap` or `fallback`. Typically, `linear-gradient()` and `radial-gradient()` functions that use only opaque colors produce such shadings. The following gradients take other forms and are not eligible for color replacement:
+
+- Repeating gradients such as `repeating-linear-gradient()`
+- `conic-gradient()`
+- Gradients that contain a semi-transparent color or `transparent`
+
+For a gradient with a color hint (an interpolation midpoint), the browser writes intermediate colors that it calculates into the shading. Vivliostyle does not record these colors in the color map, so you need to cover them with `reserveMap` or `fallback`. In the following example, the `30%` color hint results in intermediate colors that are not specified in the CSS.
+
+```css
+.box {
+  background-image: linear-gradient(
+    to right,
+    device-cmyk(0 0 0 0),
+    30%,
+    device-cmyk(1 0 0 0)
+  );
+}
+```
+
+<details>
+<summary>Example of the output structure</summary>
+
+```
+<<
+  /ShadingType 2
+  /ColorSpace /DeviceRGB
+  /Function <<
+    /FunctionType 3
+    /Functions [
+      << /FunctionType 2 /C0 [1 1 1] /C1 [.7344 1 1] ... >>
+      << /FunctionType 2 /C0 [.7344 1 1] /C1 [.6041 1 1] ... >>
+      << /FunctionType 2 /C0 [.6041 1 1] /C1 [.5 1 1] ... >>
+      ...
+      << /FunctionType 2 /C0 [.2384 1 1] /C1 [0 1 1] ... >>
+    ]
+    ...
+  >>
+  ...
+>>
+```
+
+</details>
+
+For gradients in CMYK, it is often easier to prepare a raster image from the start than to specify colors as described above with the internal structure of the PDF in mind. Raster images can also be used for gradients in forms that are not eligible for color replacement.
+
 ### Replacing images
 
 `pdfPostprocess.replaceImage` substitutes images in the PDF. It can also replace images with non-CMYK images, so it is configured outside `cmyk` and works even when `cmyk` is disabled.
@@ -255,7 +302,9 @@ A replacement function receives `{ image, mupdf }` and returns an image created 
 
 Both accept `"warn"` (log a warning, the default), `"error"` (fail the build), or `"ignore"` (do not report). Image validation also checks replacement images and runs even when `replaceImage` is not configured. Disabling `cmyk` disables this image validation.
 
-These policies check the elements visited by the conversion process. They do not guarantee the color spaces of the entire PDF, including shadings, or its suitability for a printing condition. Check the output PDF separately. For example, Ghostscript's [`ink_cov` device](https://ghostscript.readthedocs.io/en/latest/Devices.html#ink-coverage-output) reports CMYK ink amounts per page. For one- or two-color printing, these values can reveal use of unintended ink channels. For four-color CMYK printing, they cannot determine whether RGB elements remain.
+For shadings, only those in the form eligible for replacement are checked. Shadings in other forms are not reported even if they remain in RGB.
+
+These policies check the elements visited by the conversion process. They do not guarantee the color spaces of all drawing elements on the page or suitability for a printing condition. Check the output PDF separately. For example, Ghostscript's [`ink_cov` device](https://ghostscript.readthedocs.io/en/latest/Devices.html#ink-coverage-output) reports CMYK ink amounts per page. For one- or two-color printing, these values can reveal use of unintended ink channels. For four-color CMYK printing, they cannot determine whether RGB elements remain.
 
 ```sh
 gs -dQUIET -dBATCH -dNOPAUSE -sOutputFile=- -sDEVICE=ink_cov output.pdf

@@ -114,8 +114,8 @@ PDF 内の描画構造によって、利用できる処理が異なります。
 | PDF 内の描画構造 | 原稿での例 | 対応する処理 |
 | --- | --- | --- |
 | ベクターグラフィック | テキスト、ボーダー、背景色、SVG のベクター要素、カラーフォントのアウトライングリフ | `cmyk` による色置換 |
+| シェーディング | CSS や SVG のグラデーション | `cmyk` による色置換（条件付き） |
 | ラスターグラフィック | `img` などで配置したラスター画像、ブラウザがラスター化した要素、カラーフォントのビットマップグリフ | `replaceImage` による画像置換 |
-| シェーディング | CSS や SVG のグラデーション | 変換対象外 |
 
 同じ要素でも、フィルターなどの指定によってブラウザがラスター化する場合があります。CSS で色を指定した要素が、すべて色置換の対象になるわけではありません。
 
@@ -197,6 +197,53 @@ export default defineConfig({
 
 たとえば `createBuiltinCmykConversion` をインポートし、`fallback: createBuiltinCmykConversion()` と指定します。ICC プロファイルの指定例は、後述の「ICC プロファイルと出力インテント」を参照してください。
 
+### グラデーションの CMYK 指定が反映される条件
+
+CSS のグラデーションは、色の変化を座標と関数で表す描画構造であるシェーディングとして PDF に出力されます。Vivliostyle では、色の変化を開始色と終了色の組で表す特定の構造を出力する CSS について、すべての中継点（カラーストップ）が `device-cmyk()` で指定されるか `reserveMap`・`fallback` で補われる場合に、CMYK に置換します。典型的には、不透明な色だけを使う `linear-gradient()` と `radial-gradient()` が対象となるシェーディングを出力します。一方で、次のグラデーションは別の形式になるため、色置換の対象になりません。
+
+- `repeating-linear-gradient()` などの繰り返しグラデーション
+- `conic-gradient()`
+- 半透明の色や `transparent` を含むグラデーション
+
+補間の中間点（カラーヒント）を指定したグラデーションでは、ブラウザが計算した中間の色がシェーディングに書き込まれます。Vivliostyle はこの中間色を色置換の対応表に記録しないため、`reserveMap`・`fallback` で補う必要があります。次の例では、`30%` のカラーヒントに対して、CSS では指定していない中間の色が書き込まれていることがわかります。
+
+```css
+.box {
+  background-image: linear-gradient(
+    to right,
+    device-cmyk(0 0 0 0),
+    30%,
+    device-cmyk(1 0 0 0)
+  );
+}
+```
+
+<details>
+<summary>出力される構造の例</summary>
+
+```
+<<
+  /ShadingType 2
+  /ColorSpace /DeviceRGB
+  /Function <<
+    /FunctionType 3
+    /Functions [
+      << /FunctionType 2 /C0 [1 1 1] /C1 [.7344 1 1] ... >>
+      << /FunctionType 2 /C0 [.7344 1 1] /C1 [.6041 1 1] ... >>
+      << /FunctionType 2 /C0 [.6041 1 1] /C1 [.5 1 1] ... >>
+      ...
+      << /FunctionType 2 /C0 [.2384 1 1] /C1 [0 1 1] ... >>
+    ]
+    ...
+  >>
+  ...
+>>
+```
+
+</details>
+
+グラデーションの CMYK 対応は、PDF の内部構造を意識して以上の指定を行うより、はじめからラスター画像を用意するほうが簡単な場合が多くあります。色置換の対象にならない形式のグラデーションにも、ラスター画像を使えば対応できます。
+
 ### 画像の置換
 
 `pdfPostprocess.replaceImage` は、PDF 内の画像を別の画像に差し替えます。CMYK 以外への置換にも使えるため、`cmyk` の外側に設定し、`cmyk` が無効でも利用できます。
@@ -249,7 +296,9 @@ export default defineConfig({
 
 どちらも `"warn"`（警告、既定値）、`"error"`（ビルドエラー）、`"ignore"`（報告しない）を指定できます。画像の検査は置換後の画像にも適用され、`replaceImage` が未設定でも実行されます。`cmyk` を無効にすると、この画像の検査も無効になります。
 
-これらは変換処理の対象を検査する設定であり、シェーディングを含む PDF 全体の色空間や、印刷条件への適合性を保証するものではありません。出力 PDF は別途確認してください。たとえば Ghostscript の [`ink_cov`](https://ghostscript.readthedocs.io/en/latest/Devices.html#ink-coverage-output) でページごとの CMYK インク量を確認できます。1C や 2C 印刷では、使用しないはずのインクの混入を確認できます。CMYK 4 色印刷では、この出力から RGB 要素の残存を判定することはできません。
+シェーディングにおける検出は、置換の対象となる形式のシェーディングについてのみ行われます。それ以外の形式では RGB のまま残っても報告されません。
+
+これらは変換処理の対象を検査する設定であり、ページ上のすべての描画要素の色空間や、印刷条件への適合性を保証するものではありません。出力 PDF は別途確認してください。たとえば Ghostscript の [`ink_cov`](https://ghostscript.readthedocs.io/en/latest/Devices.html#ink-coverage-output) でページごとの CMYK インク量を確認できます。1C や 2C 印刷では、使用しないはずのインクの混入を確認できます。CMYK 4 色印刷では、この出力から RGB 要素の残存を判定することはできません。
 
 ```sh
 gs -dQUIET -dBATCH -dNOPAUSE -sOutputFile=- -sDEVICE=ink_cov output.pdf

@@ -253,3 +253,51 @@ it('skips image compatibility checks when CMYK processing is disabled', async ()
   expect(result.written).toBe(true);
   expect(result.warnings).toEqual([]);
 });
+
+async function saveShadingAndReadColorSpace(
+  cmyk: CmykConfig | false,
+): Promise<unknown> {
+  fs.mkdirSync(temporaryDir, { recursive: true });
+  const output = path.join(temporaryDir, `cmyk-shading-${randomUUID()}.pdf`);
+
+  try {
+    await postProcessPDF({
+      pdf: fs.readFileSync(path.join(fixturesDir, 'repeated-gradient.pdf')),
+      output,
+      cmyk,
+      cmykMap: { '[10000,10000,10000]': { c: 0, m: 0, y: 0, k: 0 } },
+      replaceImage: [],
+    });
+    const mupdf = await import('mupdf');
+    const document = mupdf.PDFDocument.openDocument(
+      fs.readFileSync(output),
+      'application/pdf',
+    ) as import('mupdf').PDFDocument;
+    const page = document.loadPage(0);
+    const colorSpace: unknown = page
+      .getObject()
+      .get('Resources', 'Pattern', 'P3', 'Shading', 'ColorSpace')
+      .asJS();
+    page.destroy();
+    document.destroy();
+    return colorSpace;
+  } finally {
+    fs.rmSync(output, { force: true });
+  }
+}
+
+it('converts shadings with the color map and the fallback', async () => {
+  const colorSpace = await saveShadingAndReadColorSpace(
+    cmykConfig({
+      fallback: () => ({ c: 10000, m: 0, y: 0, k: 0 }),
+    }),
+  );
+
+  expect(colorSpace).toBe('DeviceCMYK');
+});
+
+it('leaves shadings unchanged when CMYK processing is disabled', async () => {
+  const colorSpace = await saveShadingAndReadColorSpace(false);
+
+  expect(colorSpace).toBe('DeviceRGB');
+});

@@ -6,24 +6,23 @@ import {
 import type { CMYKValue } from '../global-viewer.js';
 import { createCmykConversionFunction } from '../image-replacement.js';
 import { Logger } from '../logger.js';
+import {
+  cmykToComponents,
+  isRgbInRange,
+  rgbFromComponents,
+} from './cmyk-color.js';
+import { convertShadingToCmyk } from './cmyk-shading.js';
 import { tokenize, type OperatorToken } from './pdf-stream.js';
 import type { PdfEditHook } from './pdf-visitor.js';
 
-/**
- * `SRGBValue.MAX`
- * @see https://github.com/vivliostyle/vivliostyle.js/blob/master/packages/core/src/vivliostyle/cmyk-store.ts
- */
-const SRGB_MAX = 10000;
-/**
- * `CMYKValue.MAX`
- * @see https://github.com/vivliostyle/vivliostyle.js/blob/master/packages/core/src/vivliostyle/cmyk-store.ts
- */
-const CMYK_MAX = 10000;
-
 function createColorConverter(
   colorMap: ReadonlyMap<string, CMYKValue>,
-  fallback: CmykConvertFunction | undefined,
+  fallbackConfig: CmykConfig['fallback'],
 ): CmykConvertFunction {
+  const fallback =
+    typeof fallbackConfig === 'object'
+      ? createCmykConversionFunction(fallbackConfig)
+      : fallbackConfig;
   if (!fallback) {
     return (rgb) => colorMap.get(JSON.stringify([rgb.r, rgb.g, rgb.b])) ?? null;
   }
@@ -43,6 +42,18 @@ function createColorConverter(
     }
     return converted;
   };
+}
+
+async function convertRgb(
+  rgb: RGBValue,
+  convert: CmykConvertFunction,
+  unmappedColors: Set<string> | null,
+): Promise<CMYKValue | null> {
+  const cmyk = isRgbInRange(rgb) ? await convert(rgb) : null;
+  if (!cmyk) {
+    unmappedColors?.add(JSON.stringify(rgb));
+  }
+  return cmyk;
 }
 
 /**
@@ -76,28 +87,14 @@ async function convertColors(
     }
     flushPendingNumbers();
 
-    const rgb: RGBValue = {
-      r: Math.round(r.value * SRGB_MAX),
-      g: Math.round(g.value * SRGB_MAX),
-      b: Math.round(b.value * SRGB_MAX),
-    };
-    const isOutOfRange = [rgb.r, rgb.g, rgb.b].some(
-      (channel) => channel < 0 || channel > SRGB_MAX,
-    );
-    const cmyk = isOutOfRange ? null : await convert(rgb);
+    const rgb = rgbFromComponents(r.value, g.value, b.value);
+    const cmyk = await convertRgb(rgb, convert, unmappedColors);
 
     if (!cmyk) {
       result.push(r.raw, g.raw, b.raw, token.raw);
-      if (unmappedColors !== null) {
-        unmappedColors.add(JSON.stringify(rgb));
-      }
       return;
     }
-    const c = (cmyk.c / CMYK_MAX).toString();
-    const m = (cmyk.m / CMYK_MAX).toString();
-    const y = (cmyk.y / CMYK_MAX).toString();
-    const k = (cmyk.k / CMYK_MAX).toString();
-    result.push(`${c} ${m} ${y} ${k} ${cmykOp}`);
+    result.push(...cmykToComponents(cmyk).map(String), cmykOp);
   };
 
   for (const token of tokenize(content)) {
@@ -127,22 +124,34 @@ async function convertColors(
   return result.join(' ');
 }
 
+/**
+ * Creates a hook that replaces RGB colors with the CMYK colors given by
+ * `colorMap` or `fallback`. Colors that cannot be replaced are reported
+ * according to `ifUnmappedColorsFound`.
+ *
+ * In a content stream, the hook replaces the colors set by the `rg` and `RG`
+ * operators.
+ *
+ * The hook also converts a DeviceRGB shading to DeviceCMYK when all of its
+ * colors can be replaced, as described in {@link convertShadingToCmyk}.
+ */
 export function createCmykColorHook(
   colorMap: ReadonlyMap<string, CMYKValue>,
   fallback: CmykConfig['fallback'],
   ifUnmappedColorsFound: CmykConfig['ifUnmappedColorsFound'],
   failures: string[],
 ): PdfEditHook {
-  const convert = createColorConverter(
-    colorMap,
-    typeof fallback === 'object'
-      ? createCmykConversionFunction(fallback)
-      : fallback,
-  );
+  const convert = createColorConverter(colorMap, fallback);
   const unmappedColors =
     ifUnmappedColorsFound === 'ignore' ? null : new Set<string>();
   return {
-    async visit({ node }) {
+    async visit({ node, document }) {
+      if (node.kind === 'shading') {
+        await convertShadingToCmyk(document, node.object, (rgb) =>
+          convertRgb(rgb, convert, unmappedColors),
+        );
+        return;
+      }
       if (node.kind !== 'content-stream') {
         return;
       }
