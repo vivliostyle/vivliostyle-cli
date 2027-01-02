@@ -183,23 +183,28 @@ function createImageXObjectNode(
   return node;
 }
 
-function collectSoftMaskGroups(resources: mupdfType.PDFObject): Set<number> {
-  const softMaskGroups = new Set<number>();
+function collectLuminositySoftMaskGroups(
+  resources: mupdfType.PDFObject,
+): Set<number> {
+  const luminositySoftMaskGroups = new Set<number>();
   const graphicsStates = resources.get('ExtGState');
   if (!graphicsStates?.isDictionary()) {
-    return softMaskGroups;
+    return luminositySoftMaskGroups;
   }
   graphicsStates.forEach((graphicsState) => {
     const softMask = graphicsState.get('SMask');
     if (!softMask?.isDictionary()) {
       return;
     }
+    if (softMask.get('S')?.toString() !== '/Luminosity') {
+      return;
+    }
     const group = softMask.get('G')?.asIndirect();
     if (group) {
-      softMaskGroups.add(group);
+      luminositySoftMaskGroups.add(group);
     }
   });
-  return softMaskGroups;
+  return luminositySoftMaskGroups;
 }
 
 async function visitResources(
@@ -209,6 +214,7 @@ async function visitResources(
   pageIndex: number,
   formDepth: number,
   ownerObjectNumber: number | undefined,
+  excludedForms: ReadonlySet<number> = new Set(),
 ): Promise<void> {
   await visitXObjects(
     context,
@@ -217,6 +223,7 @@ async function visitResources(
     pageIndex,
     formDepth,
     ownerObjectNumber,
+    excludedForms,
   );
   await visitType3Fonts(context, hooks, resources, pageIndex, formDepth);
 }
@@ -252,6 +259,11 @@ async function visitType3Fonts(
     // https://source.chromium.org/chromium/chromium/src/+/refs/tags/160.0.8195.19:third_party/skia/src/pdf/SkPDFFont.cpp;l=768-814
     const glyphResources = font.get('Resources');
     if (glyphResources?.isDictionary()) {
+      // Chromium lists the luminosity soft mask of a glyph drawn from a
+      // grayscale bitmap among the XObjects of its Type 3 font.
+      // https://source.chromium.org/chromium/chromium/src/+/refs/tags/160.0.8195.19:third_party/skia/src/pdf/SkPDFFont.cpp;l=857-879
+      const glyphSoftMaskGroups =
+        collectLuminositySoftMaskGroups(glyphResources);
       await visitResources(
         context,
         hooks,
@@ -259,6 +271,7 @@ async function visitType3Fonts(
         pageIndex,
         formDepth,
         objectNumber,
+        glyphSoftMaskGroups,
       );
     }
   }
@@ -271,6 +284,7 @@ async function visitXObjects(
   pageIndex: number,
   formDepth: number,
   ownerObjectNumber: number | undefined,
+  excludedForms: ReadonlySet<number>,
 ): Promise<void> {
   const xobjects = resources.get('XObject');
   if (!xobjects || !xobjects.isDictionary()) {
@@ -301,17 +315,13 @@ async function visitXObjects(
   xobjects.forEach((value, key) => {
     entries.push({ key, value });
   });
-  // Chromium lists the soft mask of a glyph drawn from a grayscale bitmap
-  // among the XObjects of its Type 3 font.
-  // https://source.chromium.org/chromium/chromium/src/+/refs/tags/160.0.8195.19:third_party/skia/src/pdf/SkPDFFont.cpp;l=857-879
-  const softMaskGroups = collectSoftMaskGroups(resources);
 
   for (const { key, value } of entries) {
     const subtype = value.get('Subtype')?.toString();
     if (subtype === '/Form' && value.isStream()) {
       // Use original indirect reference for stream operations (see #735)
       const objectNumber = value.asIndirect() || undefined;
-      if (objectNumber && softMaskGroups.has(objectNumber)) {
+      if (objectNumber && excludedForms.has(objectNumber)) {
         continue;
       }
       if (objectNumber && context.visitedFormsOnPage.has(objectNumber)) {

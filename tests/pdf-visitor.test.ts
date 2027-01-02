@@ -266,7 +266,7 @@ describe('editPdf', () => {
     ]);
   });
 
-  it('skips the soft mask listed among the XObjects of a Type 3 font', async () => {
+  it('skips the luminosity soft mask listed among the XObjects of a Type 3 font', async () => {
     const input = await PDFDocument.create();
     const softMaskGroup = input.context.register(
       input.context.stream('0 0 1 1 re f', {
@@ -295,6 +295,60 @@ describe('editPdf', () => {
     await editPdf(await input.save(), [{ visit }], { signal });
 
     expect(visit).not.toHaveBeenCalled();
+  });
+
+  it('visits a form inside a glyph that is also the group of a soft mask', async () => {
+    const input = await PDFDocument.create();
+    const paintedForm = input.context.register(
+      input.context.stream('0 0 1 rg 0 0 1 1 re f', {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 1, 1],
+        Group: { Type: 'Group', S: 'Transparency' },
+      }),
+    );
+    const glyphForm = input.context.register(
+      input.context.stream('/X1 Do /G1 gs /X1 Do', {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 1, 1],
+        Resources: {
+          XObject: { X1: paintedForm },
+          ExtGState: {
+            G1: input.context.register(
+              input.context.obj({
+                Type: 'ExtGState',
+                SMask: { Type: 'Mask', S: 'Alpha', G: paintedForm },
+              }),
+            ),
+          },
+        },
+      }),
+    );
+    addPageWithType3Font(
+      input,
+      input.context.obj({ XObject: { Xg1: glyphForm } }),
+    );
+    const visited: string[] = [];
+
+    await editPdf(
+      await input.save(),
+      [
+        {
+          visit: ({ node }) => {
+            visited.push(describeNode(node));
+          },
+        },
+      ],
+      { signal },
+    );
+
+    expect(visited).toEqual([
+      'page 0: form-xobject Xg1',
+      'page 0: form at depth 1',
+      'page 0: form-xobject X1',
+      'page 0: form at depth 2',
+    ]);
   });
 
   it('stops visiting nodes after cancellation', async () => {
