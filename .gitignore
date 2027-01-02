@@ -4,6 +4,7 @@
 dist/
 tmp/
 *.pdf
+!/tests/fixtures/**/*.pdf
 .vscode
 .vs-*
 .vivliostyle
